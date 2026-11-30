@@ -24,7 +24,7 @@ from PySide6.QtCore import QTimer, qVersion  # noqa: E402
 def probe_linux_accessibility(status):
     """Record the vendor's native Qt provider without replacing its runtime."""
     from PySide6.QtGui import QAccessible
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QWidget
 
     nodes = []
 
@@ -47,6 +47,15 @@ def probe_linux_accessibility(status):
         "active": QAccessible.isActive(),
         "session_bus_present": bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")),
         "no_at_bridge": os.environ.get("NO_AT_BRIDGE"),
+        "visible_widgets": [
+            {
+                "class": widget.metaObject().className(),
+                "title": widget.windowTitle(),
+                "children": len(widget.findChildren(QWidget)),
+            }
+            for widget in QApplication.topLevelWidgets()
+            if widget.isVisible()
+        ],
         "nodes": nodes,
     }
     try:
@@ -69,7 +78,6 @@ def open_submitter():
             from PySide6.QtGui import QAccessible
 
             QAccessible.setActive(True)
-            QTimer.singleShot(2000, lambda: probe_linux_accessibility(status))
         viewer = hou.ui.curDesktop().paneTabOfType(hou.paneTabType.SceneViewer)
         startup = {
             "houdini_version": hou.applicationVersionString(),
@@ -211,6 +219,8 @@ def open_submitter():
         from deadline_cloud_for_houdini.submitter import submit_callback
 
         submit_callback({"node": rop})
+        if sys.platform == "linux":
+            QTimer.singleShot(1000, lambda: probe_linux_accessibility(status))
         if scenario in ("lifecycle", "login"):
             from deadline_cloud_for_houdini.submitter import _ROP_SUBMITTER_DIALOGS
 
