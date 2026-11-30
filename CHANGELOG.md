@@ -1,3 +1,14 @@
+## 0.7.16 (2026-11-30)
+
+### Features
+* The Job attachments tab has a new Excluded input paths box. You can also set the DEADLINE_HOUDINI_EXCLUDED_INPUT_PATHS environment variable. Either one leaves out input paths the job doesn't need. (#442)
+* Added a "Skip output folders, keep loaded caches" checkbox, off by default, that leaves the folders a job renders into out of its uploaded inputs. (#442)
+
+### Bug Fixes
+* Inputs under the scene's folder, written as $HIP/..., are uploaded again. Each auto-detected input is now attached as the path it evaluates to on its own parm, instead of being skipped and failing on the farm. Relative expressions are now evaluated on the correct node. (#442)
+* The Deadline Cloud panel now follows the ROP shown in the Parameters pane. Before, after you selected another ROP or opened another scene, it kept showing the first ROP's settings, and Submit built the first ROP's job. (#443)
+* Path mapping now applies to SOP file parms that USD opens itself, such as the USD Import SOP. Scenes submitted with paths from another machine, for example from Windows to a Linux worker, no longer fail with "Invalid source ..." errors. (#438)
+* The PDG scheduler's Farm menu now lists farms you can reach only through a queue or fleet membership, labeled by farm ID. Before, one such farm made the whole menu show an error. This requires deadline 0.60.12 or later. (#434)
 ## 0.7.15 (2026-11-19)
 
 ### Features
