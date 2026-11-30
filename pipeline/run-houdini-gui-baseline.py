@@ -163,8 +163,6 @@ def main() -> int:
             AWS_EC2_METADATA_DISABLED="true",
             AWS_CONFIG_FILE=str(artifacts / "empty-aws-config"),
             AWS_SHARED_CREDENTIALS_FILE=str(artifacts / "empty-aws-credentials"),
-            # Diagnostic trial: stop after the first accessibility failure.
-            PYTEST_ADDOPTS="--maxfail=1",
             # OpenJD uses PROGRAMDATA for Windows session storage. Keep all
             # session files inside this test's exclusively owned directory.
             **{
