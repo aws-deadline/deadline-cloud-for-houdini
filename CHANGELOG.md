@@ -9,17 +9,6 @@
 * The Deadline Cloud panel now follows the ROP shown in the Parameters pane. Before this fix, after you selected another ROP or opened another scene, the panel kept showing the first ROP's settings, and Submit built the first ROP's job. (#443)
 * Path mapping now applies to SOP file parms that USD opens, such as the USD Import SOP. Before this fix, scenes submitted with paths from another machine (for example, Windows paths rendered on a Linux worker) failed to cook with "Invalid source" errors even when a path mapping rule covered the path. (#438)
 * The PDG scheduler's Farm menu no longer shows an error when a farm has no display name, which happens with farms you reach only through a queue or fleet membership. Those farms are now labeled with their farm ID. (#434)
-## 0.7.16 (2026-12-01)
-
-### Features
-* The Job attachments tab has a new Excluded input paths box. You can also use the DEADLINE_HOUDINI_EXCLUDED_INPUT_PATHS environment variable. Either one keeps input paths the job doesn't need out of the upload. (#442)
-* Added a "Skip output folders, keep loaded caches" checkbox, off by default. When you turn it on, the folders a job renders into are left out of its uploaded inputs. (#442)
-
-### Bug Fixes
-* Inputs under the scene's folder, written as $HIP/..., are uploaded again and no longer fail on the farm with missing files. Each auto-detected input is now attached as the path its own parm evaluates to, and relative expressions are evaluated on the correct node. (#442)
-* The Deadline Cloud panel now follows the ROP shown in the Parameters pane. Before this fix, after you selected another ROP or opened another scene, the panel kept showing the first ROP's settings, and Submit built the first ROP's job. (#443)
-* Path mapping now applies to SOP file parms that USD opens itself, such as the USD Import SOP. Before this fix, scenes submitted across platforms (for example, from Windows to a Linux worker) failed to cook with "Invalid source" errors, even when a path mapping rule covered the path. (#438)
-* The PDG scheduler's Farm menu no longer shows an error when you can reach a farm only through a queue or fleet membership. These farms are now listed by their farm ID. (#434)
 ## 0.7.15 (2026-11-19)
 
 ### Features
