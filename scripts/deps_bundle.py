@@ -11,8 +11,9 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from _project import get_project_dict, get_dependencies, Dependency
+from uv import find_uv_bin
 
-SUPPORTED_PYTHON_VERSIONS = ["3.9", "3.10", "3.11"]
+SUPPORTED_PYTHON_VERSIONS = ["3.9", "3.10", "3.11", "3.13"]
 SUPPORTED_PLATFORMS = ["Windows", "Linux", "Darwin"]
 # Packages with compiled extension modules, fetched once per version in
 # SUPPORTED_PYTHON_VERSIONS so the bundle carries a loadable artifact for each.
@@ -22,9 +23,8 @@ SUPPORTED_PLATFORMS = ["Windows", "Linux", "Darwin"]
 # pyyaml: ships a version-specific `_yaml` extension module and silently falls back to a
 # pure-Python parser when the artifact doesn't match, masking the same failure mode.
 #
-# Gap predating this list: it stops at 3.11, but Houdini 22.0 embeds 3.13 (see
-# scripts/install_dev_submitter.py), which only the base environment covers. Extending it
-# changes the shipped bundle, so that is its own change.
+# 3.13 is Houdini 22.0. The base environment is resolved for 3.9, so it no longer supplies
+# the build host's own compiled modules.
 NATIVE_DEPENDENCIES = ["xxhash", "psutil", "awscrt", "pyyaml"]
 
 
@@ -130,9 +130,7 @@ def _build_base_environment(working_directory: Path, dependencies: list[Dependen
     # adaptor package under a platform tag with no usable awscrt wheel (see pyproject.toml).
     # Requesting the extra rather than pinning awscrt directly keeps the bundle on the
     # botocore floor the extra needs (the console login provider lives in botocore) and takes
-    # awscrt from the exact version botocore's crt extra pins. That floor (>=1.42.89 for
-    # deadline 0.60.x) has to stay inside the botocore cap in the constraints file below; if it
-    # stops fitting, pip reports ResolutionImpossible and exits non-zero.
+    # awscrt from the exact version botocore's crt extra pins.
     dependencies_for_pip = [_add_console_extra(d.for_pip()) for d in dependencies]
     if not any(_requests_console_extra(d) for d in dependencies_for_pip):
         # Checks that something requests the extra, not that _add_console_extra changed
@@ -143,28 +141,27 @@ def _build_base_environment(working_directory: Path, dependencies: list[Dependen
             f"expected a requirement on `deadline` in: {dependencies_for_pip}"
         )
 
-    # Write a constraints file to keep transitive dependencies compatible with the oldest
-    # supported Python (3.9). Several packages use PEP 604 type unions (X | Y) which are syntax
-    # errors on Python 3.9 despite metadata sometimes claiming >=3.9 support:
-    #   - urllib3 2.x uses `bytes | str` syntax
-    #   - boto3/botocore 1.43+ use `str | None` syntax (Requires-Python correctly says >=3.10,
-    #     but pip running on 3.13 resolves them anyway since we don't pass --python-version)
-    #   - pyyaml 6.0.4+ publishes no cp39 wheel, so _download_native_dependencies cannot fetch
-    #     the version the base environment resolved for 3.9
-    #   - packaging 26.4+ uses `int | str` at import time, which deadline.client.api imports
+    # Resolved with uv for Python 3.9, the oldest Houdini Python, not with pip for the build
+    # host's Python: pip applies Requires-Python and markers for the Python running it, so
+    # any dependency that drops 3.9 would land in the bundle and break Houdini 19.5.
+    #   - urllib3 2.x claims 3.9 support but uses `bytes | str` syntax, so it stays capped.
+    #   - deadline 0.60.12 needs boto3>=1.43.111 on Python 3.10+, which this bundle can't
+    #     ship while it serves 3.9 (see pyproject.toml).
     constraints_path = working_directory / "constraints.txt"
-    constraints_path.write_text(
-        "urllib3<2\n" "boto3<1.43\n" "botocore<1.43\n" "pyyaml<6.0.4\n" "packaging<26.4\n"
-    )
+    constraints_path.write_text("urllib3<2\n" "deadline<0.60.12\n")
 
     base_env_pip_args = [
+        find_uv_bin(),
         "pip",
         "install",
         "--target",
         str(base_env_path),
+        "--python-version",
+        min(SUPPORTED_PYTHON_VERSIONS, key=_python_version_key),
         "--constraint",
         str(constraints_path),
-        "--only-binary=:all:",
+        "--only-binary",
+        ":all:",
         *dependencies_for_pip,
     ]
     subprocess.run(base_env_pip_args, check=True)
