@@ -214,7 +214,7 @@ def test_build_base_environment_injects_the_console_extra_into_the_pip_call(tmp_
         tmp_path, [deps_bundle.Dependency("deadline >= 0.60.4,< 0.61")]
     )
 
-    installs = [args for args in recorded if args[:2] == ["pip", "install"]]
+    installs = [args for args in recorded if args[1:3] == ["pip", "install"]]
     assert installs, "the build must install the base environment"
     assert any("deadline[console]>=0.60.4,<0.61" in args for args in installs)
 
