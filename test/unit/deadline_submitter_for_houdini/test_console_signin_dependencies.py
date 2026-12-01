@@ -316,3 +316,20 @@ def test_verify_console_resolution_does_not_read_native_dependencies(tmp_path, m
 
     with pytest.raises(Exception, match="console"):
         deps_bundle._verify_console_resolution(tmp_path)
+
+
+def test_build_base_environment_removes_the_uv_lock_file(tmp_path, monkeypatch):
+    """uv writes a 0666 .lock into --target, which the installer must not ship."""
+
+    def record(args, **kwargs):
+        if args[1:3] == ["pip", "install"]:
+            (tmp_path / "base_env" / ".lock").touch()
+        return subprocess.CompletedProcess(args, 0, stdout=_pip_list_output("awscrt"))
+
+    monkeypatch.setattr(deps_bundle.subprocess, "run", record)
+
+    base_env = deps_bundle._build_base_environment(
+        tmp_path, [deps_bundle.Dependency("deadline >= 0.60.4,< 0.61")]
+    )
+
+    assert not (base_env / ".lock").exists()

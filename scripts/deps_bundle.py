@@ -165,6 +165,9 @@ def _build_base_environment(working_directory: Path, dependencies: list[Dependen
         *dependencies_for_pip,
     ]
     subprocess.run(base_env_pip_args, check=True)
+    # uv leaves its world-writable (0666) lock file in the --target directory, and the
+    # installer would ship it into the user's install.
+    (base_env_path / ".lock").unlink(missing_ok=True)
     _verify_console_resolution(base_env_path)
     return base_env_path
 
