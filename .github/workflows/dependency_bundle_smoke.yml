@@ -12,8 +12,8 @@ permissions:
 
 jobs:
   bundle:
-    # Validate aws-deadline/.github#141 before switching to the shared mainline.
-    uses: kavmur/.github/.github/workflows/reusable_dependency_bundle_smoke.yml@534e9860f2abadff0d2a1dccd2113372f9a26c8d
+    # Requires aws-deadline/.github#141.
+    uses: aws-deadline/.github/.github/workflows/reusable_dependency_bundle_smoke.yml@mainline
     with:
       # Keep in sync with SUPPORTED_PYTHON_VERSIONS in scripts/deps_bundle.py.
       python-versions: '["3.9", "3.10", "3.11", "3.13"]'
