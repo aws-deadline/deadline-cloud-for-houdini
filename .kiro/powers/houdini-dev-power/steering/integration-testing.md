@@ -161,7 +161,6 @@ The PDG integ tests cook TOP networks with the Deadline Cloud Scheduler node on 
 export HYTHON_EXECUTABLE="/opt/hfs<VERSION>/bin/hython"
 export PDG_INTEG_FARM_ID=farm-...
 export PDG_INTEG_QUEUE_ID=queue-...
-export PDG_TEST_SCENES_DIR=~/pdg-test-scenes   # only for scenes you download
 
 hatch run integ:test_pdg                  # the smoke set
 hatch run integ:test_pdg_full             # also the large scenes
@@ -174,17 +173,13 @@ Both scripts run `scripts/run_pdg_integ_tests.py`, which automated runs can call
 | Variable | What it does |
 |----------|--------------|
 | `PDG_INTEG_FARM_ID`, `PDG_INTEG_QUEUE_ID` | The farm and queue the test jobs go to. hython gets them through a copy of your Deadline config, so your own config is not changed. |
-| `PDG_TEST_SCENES_DIR` | The folder holding the downloaded scenes. With the farm set, a test of such a scene fails if this is unset or the file is missing. |
 | `HYTHON_EXECUTABLE` or `HOUDINI_VERSION` | Which hython cooks, found as for the other integ tests. |
 
 The tests need hython with a Houdini license, your Deadline Cloud login, and `hatch` on your `PATH`. Your Houdini packages are skipped, so a dev install of another checkout isn't loaded. hython loads this checkout's scheduler and submitter, with the dependencies in `plugin_env_<major.minor>`. That folder is built with the dev install's builder the first time; delete it to rebuild it. Each session builds this checkout's wheel, and downloads the `deadline` and `openjd-adaptor-runtime` wheels at the versions in that folder, and the workers install them.
 
 ### Test scenes
 
-`test/integ/pdg/scenes.yaml` lists every scene and the result its cook must give. A scene that must cook lists its outcome, its steps and their task counts, and for one scene the host requirements every step must carry. A scene that must be refused lists every refusal its cook logs. A scene is either:
-
-- **built**: a script in `test/integ/pdg/scene_builders/` builds it in hython when the test runs; or
-- **external**: a `.hip` file you download into `PDG_TEST_SCENES_DIR`. Save each one under the file name `scenes.yaml` gives it. Its SHA-256 is pinned there, so a different file is refused.
+`test/integ/pdg/scenes.yaml` lists every scene and the result its cook must give. A scene that must cook lists its outcome, its steps and their task counts, and for one scene the host requirements every step must carry. A scene that must be refused lists every refusal its cook logs. Every scene is built by a script in `test/integ/pdg/scene_builders/` in hython when the test runs, so there is nothing to download. Five of them (`wedge_render_to_video_small`, `wedge_render_to_video_large`, `usd_render_large_job`, `in_process_copies_and_second_scheduler` and `wedgeindex_in_mantra_path`) stand in for artist scenes: larger networks of wedges, partitions, caches, renders and USD, with simple geometry in place of the simulations.
 
 `max_minutes` is how long a cook may take. A cook that runs longer is killed, and its job is canceled. Each built refusal scene is the smallest graph that triggers one refusal.
 

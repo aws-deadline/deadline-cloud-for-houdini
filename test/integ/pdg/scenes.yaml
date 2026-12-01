@@ -1,8 +1,6 @@
 # The scenes the PDG integ tests cook, each with the result its cook must give.
 #
-# A scene is built by a script in scene_builders/ when the test runs (source: builder),
-# or is a .hip file in the folder PDG_TEST_SCENES_DIR names (source: external), saved
-# there under the name given here and pinned by its SHA-256.
+# Each scene is built by a script in scene_builders/ when the test runs (source: builder).
 #
 # Fields:
 #   id           the pytest ID, lowercase snake_case
@@ -18,7 +16,9 @@
 #                with the same scenario and a subject that contains subject_contains
 #
 # Expected steps and refusals were measured with a generate and the scheduler's
-# validation in hython.
+# validation in hython. Five scenes stand in for artist scenes: wedge_render_to_video_small
+# and _large, usd_render_large_job, in_process_copies_and_second_scheduler and
+# wedgeindex_in_mantra_path.
 version: 1
 scenes:
   - id: minimal_cook
@@ -51,74 +51,69 @@ scenes:
       host_requirements:
         attributes: [{name: attr.worker.os.family, anyOf: [linux]}]
 
-  - id: pyro_bonfire_small
+  # These three scenes' limits come from one farm cook each.
+  - id: wedge_render_to_video_small
     kind: cook
     set: smoke
     source:
-      external: pyroBonfire_openh264.hip
-      sha256: 2b2439e9b8806b903f3b46fcd7f1382569958942207b27d2894ec24e554cc083
+      builder: wedge_render_to_video_small.py
     requires: [imagemagick, hffmpeg]
-    max_minutes: 45                     # 2.7 times the slowest measured cook, 16.7 min
+    max_minutes: 51                     # 2.7 times the one measured cook, 18.8 min
     expect:
       outcome: succeeded
       steps:
-        - {name: ropfetch_pyro_cache, task_count: 6, declares_outputs: true}
-        - {name: ropfetch_sparks_cache, task_count: 6, declares_outputs: true}
-        - {name: ropfetch_karma, task_count: 6, declares_outputs: true}
-        - {name: overlaytext_pyro_bonfire_ropfetch1, task_count: 6, declares_outputs: true}
-        - {name: mosaic_bonfire, task_count: 1, declares_outputs: true}
-        - {name: bonfire_montage_video, task_count: 1, declares_outputs: false}
+        - {name: cache_rock, task_count: 4, declares_outputs: true}
+        - {name: cache_moss, task_count: 4, declares_outputs: true}
+        - {name: render_rock, task_count: 4, declares_outputs: true}
+        - {name: label_frames_ropfetch1, task_count: 4, declares_outputs: true}
+        - {name: contact_sheet, task_count: 1, declares_outputs: true}
+        - {name: preview_video, task_count: 1, declares_outputs: false}
 
-  # The full set has not been cooked on a farm. Its 180-minute limits are a judgment,
-  # not a measurement: too low cancels a good cook, too high holds the queue longer on a
-  # cook that hangs.
-  - id: pyro_bonfire_large
+  - id: wedge_render_to_video_large
     kind: cook
     set: full
     source:
-      external: pyroBonfire_DEMO.hip
-      sha256: 7efe83172569816399242f4794ac258a4fa49c4e3721da65555c5107b6b2cb1b
+      builder: wedge_render_to_video_large.py
     requires: [imagemagick, hffmpeg]
-    max_minutes: 180                    # a judgment, not measured
+    max_minutes: 74                     # 2.7 times the one measured cook, 27.1 min
     expect:
       outcome: succeeded
       steps:
-        - {name: ropfetch_pyro_cache, task_count: 720, declares_outputs: true}
-        - {name: ropfetch_sparks_cache, task_count: 720, declares_outputs: true}
-        - {name: ropfetch_karma, task_count: 480, declares_outputs: true}
-        - {name: overlaytext_pyro_bonfire_ropfetch1, task_count: 480, declares_outputs: true}
-        - {name: mosaic_bonfire, task_count: 80, declares_outputs: true}
-        - {name: bonfire_montage_video, task_count: 1, declares_outputs: false}
+        - {name: cache_rock, task_count: 600, declares_outputs: true}
+        - {name: cache_moss, task_count: 600, declares_outputs: true}
+        - {name: render_rock, task_count: 360, declares_outputs: true}
+        - {name: label_frames_ropfetch1, task_count: 360, declares_outputs: true}
+        - {name: contact_sheet, task_count: 90, declares_outputs: true}
+        - {name: preview_video, task_count: 1, declares_outputs: false}
 
-  - id: orca_guided_ocean
+  - id: usd_render_large_job
     kind: cook
     set: full
     source:
-      external: orca_guided_ocean_v31.hip
-      sha256: 96e4084050e3983904056a502f9e2f8d56c8f0af9ca86f5e6e6501c57911d011
-    cook_node: /obj/topnet1/guided_ocean   # the display node cooks only 2 of the 11 steps
-    requires: []                        # not known until a farm cook
-    max_minutes: 180                    # a judgment, not measured
+      builder: usd_render_large_job.py
+    cook_node: /obj/topnet1/shot_video  # the display node cooks only 3 of the 10 steps
+    requires: [hffmpeg]
+    max_minutes: 96                     # 2.7 times the one measured cook, 35.4 min
     expect:
       outcome: succeeded
       steps:
-        - {name: boat_anim, task_count: 1, declares_outputs: true}
-        - {name: wavetank, task_count: 479, declares_outputs: true}
-        - {name: flip_sim, task_count: 240, declares_outputs: true}
-        - {name: mask, task_count: 240, declares_outputs: true}
-        - {name: spectra, task_count: 1, declares_outputs: true}
-        - {name: surfaced, task_count: 240, declares_outputs: true}
-        - {name: ww_source, task_count: 240, declares_outputs: true}
-        - {name: ww_sim, task_count: 240, declares_outputs: true}
-        - {name: ww_volumes, task_count: 240, declares_outputs: true}
-        - {name: ropusd1_ropfetch1, task_count: 239, declares_outputs: true}
-        - {name: guided_ocean, task_count: 239, declares_outputs: true}
+        - {name: layout_usd, task_count: 1, declares_outputs: true}
+        - {name: wall_sim, task_count: 399, declares_outputs: true}
+        - {name: debris_sim, task_count: 200, declares_outputs: true}
+        - {name: debris_mesh, task_count: 200, declares_outputs: true}
+        - {name: dust_emit, task_count: 200, declares_outputs: true}
+        - {name: impact_map, task_count: 1, declares_outputs: true}
+        - {name: dust_sim, task_count: 200, declares_outputs: true}
+        - {name: shot_stage_ropfetch1, task_count: 196, declares_outputs: true}
+        - {name: shot_render, task_count: 196, declares_outputs: true}
+        - {name: shot_video, task_count: 1, declares_outputs: false}
 
-  # The scenes that must be refused. Each built one is the smallest graph that triggers
-  # one refusal; the two downloaded ones are artist scenes the scheduler refuses. Their
-  # max_minutes is 2.7 times the slowest of 5 measured farm runs of the refusal tests,
-  # rounded up to a whole minute. A test's time includes building the scene and the job
-  # search, so it is longer than the cook alone.
+  # The scenes that must be refused. Each is the smallest graph that triggers one refusal,
+  # except in_process_copies_and_second_scheduler and wedgeindex_in_mantra_path, which
+  # stand in for artist scenes the scheduler refuses. The others' max_minutes is 2.7 times
+  # the slowest of 5 measured farm runs of the refusal tests, rounded up to a whole minute.
+  # A test's time includes building the scene and the job search, so it is longer than the
+  # cook alone.
 
   - id: dynamic_node
     kind: refusal
@@ -276,28 +271,27 @@ scenes:
       refusals:
         - {scenario: no_farm_work, subject_contains: items}
 
-  - id: city_builder
+  - id: in_process_copies_and_second_scheduler
     kind: refusal
     set: smoke
     source:
-      external: city_builder_DEMO.hip
-      sha256: 115ca06763f7df2a8e70368a2e5365efdac4f8ebd4510938c5ed9af427385f4f
-    max_minutes: 1                      # slowest measured test 4.2 s
+      builder: in_process_copies_and_second_scheduler.py
+    max_minutes: 1                      # slowest measured test 7.6 s
     expect:
       outcome: refused
       refusals:
-        - {scenario: in_process_step, subject_contains: filecopy_compiled}
-        - {scenario: in_process_step, subject_contains: filecopy_compiled1}
-        - {scenario: multiple_schedulers, subject_contains: city_geo_ropfetch1}
+        - {scenario: in_process_step, subject_contains: deliver_front}
+        - {scenario: in_process_step, subject_contains: deliver_side}
+        - {scenario: multiple_schedulers, subject_contains: render_side}
 
-  - id: volume_advection
+  - id: wedgeindex_in_mantra_path
     kind: refusal
     set: smoke
     source:
-      external: pdg_volume_advection_01.hip
-      sha256: 5b5cb93efeda97d512003a22358ed4dba0b8f3ba68aa2da9814ef174548a131a
-    max_minutes: 1                      # slowest measured test 4.7 s
+      builder: wedgeindex_in_mantra_path.py
+    max_minutes: 1                      # slowest measured test 7.9 s
     expect:
       outcome: refused
       refusals:
-        - {scenario: attribute_as_variable, subject_contains: "mantra1 parm 'vm_picture'"}
+        # The ROP Mantra Render node names its Mantra ROP mantra1 or ifd1, by Houdini build.
+        - {scenario: attribute_as_variable, subject_contains: "parm 'vm_picture'"}

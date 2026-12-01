@@ -26,7 +26,7 @@ _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 _SMOKE_COOK_SCENES: Set[str] = {
     "minimal_cook",
     "minimal_cook_host_requirements",
-    "pyro_bonfire_small",
+    "wedge_render_to_video_small",
 }
 _REFUSAL_SCENES: Set[str] = {
     "dynamic_node",
@@ -43,11 +43,11 @@ _REFUSAL_SCENES: Set[str] = {
     "cached_outputs",
     "unsaved_scene",
     "no_farm_work",
-    "city_builder",
-    "volume_advection",
+    "in_process_copies_and_second_scheduler",
+    "wedgeindex_in_mantra_path",
 }
 _SMOKE_SCENES: Set[str] = _SMOKE_COOK_SCENES | _REFUSAL_SCENES
-_ALL_SCENES: Set[str] = _SMOKE_SCENES | {"pyro_bonfire_large", "orca_guided_ocean"}
+_ALL_SCENES: Set[str] = _SMOKE_SCENES | {"wedge_render_to_video_large", "usd_render_large_job"}
 
 # The parametrized tests' node names, with the scene ID each one cooks.
 _SCENE_TEST: re.Pattern[str] = re.compile(

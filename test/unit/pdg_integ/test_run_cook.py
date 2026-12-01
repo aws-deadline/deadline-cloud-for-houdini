@@ -60,8 +60,6 @@ def _scene(**changes: Any) -> TestScene:
         kind=SceneKind.COOK,
         scene_set=SceneSet.SMOKE,
         builder="pyro.py",
-        external=None,
-        sha256=None,
         saved=True,
         cook_node=None,
         requires=(),
