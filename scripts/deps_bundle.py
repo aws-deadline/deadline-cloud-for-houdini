@@ -149,8 +149,13 @@ def _build_base_environment(working_directory: Path, dependencies: list[Dependen
     #   - urllib3 2.x uses `bytes | str` syntax
     #   - boto3/botocore 1.43+ use `str | None` syntax (Requires-Python correctly says >=3.10,
     #     but pip running on 3.13 resolves them anyway since we don't pass --python-version)
+    #   - pyyaml 6.0.4+ publishes no cp39 wheel, so _download_native_dependencies cannot fetch
+    #     the version the base environment resolved for 3.9
+    #   - packaging 26.4+ uses `int | str` at import time, which deadline.client.api imports
     constraints_path = working_directory / "constraints.txt"
-    constraints_path.write_text("urllib3<2\n" "boto3<1.43\n" "botocore<1.43\n")
+    constraints_path.write_text(
+        "urllib3<2\n" "boto3<1.43\n" "botocore<1.43\n" "pyyaml<6.0.4\n" "packaging<26.4\n"
+    )
 
     base_env_pip_args = [
         "pip",
