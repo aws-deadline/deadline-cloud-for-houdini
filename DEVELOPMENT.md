@@ -129,6 +129,20 @@ You can also run the unit tests against all of the plugin's supported Python ver
 hatch run all:test
 ```
 
+### Dependency Bundle Smoke Test
+
+The Dependency bundle smoke test PR workflow builds the installer's real dependency
+zip on Linux, Windows, and macOS using the shared
+[`reusable_dependency_bundle_smoke.yml`](https://github.com/aws-deadline/.github/blob/mainline/.github/workflows/reusable_dependency_bundle_smoke.yml)
+workflow. It catches dependency resolution conflicts, missing native wheels, and
+import failures in Python 3.9, 3.10, 3.11, and 3.13 without requiring Houdini or AWS
+credentials. Keep the workflow's Python versions aligned with
+`SUPPORTED_PYTHON_VERSIONS` in `scripts/deps_bundle.py`.
+
+To build the same dependency zip locally, run `python scripts/deps_bundle.py` from
+the repository root in a Python 3.13 environment with `pip` and `uv` installed.
+The zip is written to `dependency_bundle/`.
+
 ### Integration Tests
 Integration tests are located in the `test/unit` directory. Individual test cases are subdirectories in `test/integ/test_scripts`; each one has a scene script (`.py`) and an expected job bundle corresponding to that scene.
 
