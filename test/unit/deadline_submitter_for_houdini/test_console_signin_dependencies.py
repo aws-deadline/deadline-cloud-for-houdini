@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from packaging.requirements import Requirement
+from packaging.version import Version
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -333,3 +334,104 @@ def test_build_base_environment_removes_the_uv_lock_file(tmp_path, monkeypatch):
     )
 
     assert not (base_env / ".lock").exists()
+
+
+# Resolving the bundle for Python 3.9 is what keeps its boto3 and botocore on 1.42.x: 1.43 and
+# later require Python 3.10. A 1.42 botocore never learns the fields the service adds to a
+# queue's job attachment settings, so the bundled deadline never sees them. Once the bundle
+# resolves for Python 3.10 or later it gets a current botocore, and deadline releases up to
+# 0.60.12 fail with a TypeError on those fields.
+HIGHEST_DEADLINE_WITHOUT_QUEUE_SETTINGS_FIX = "0.60.12"
+LOWEST_PYTHON_WITHOUT_BOTOCORE_1_42 = Version("3.10")
+
+
+def _queue_settings_fix_problems(
+    resolve_python: "str | None", deadline_reqs: list[Requirement], constraints: list[str]
+) -> list[str]:
+    """Why a bundle resolved this way could ship a deadline without the queue-settings fix.
+
+    ``resolve_python`` is the ``--python-version`` the base environment is resolved for, or
+    None when the build host's Python is used (which is always 3.10 or later).
+    """
+    if resolve_python is not None and Version(resolve_python) < LOWEST_PYTHON_WITHOUT_BOTOCORE_1_42:
+        return []
+    problems = []
+    for req in deadline_reqs:
+        if req.specifier.contains(HIGHEST_DEADLINE_WITHOUT_QUEUE_SETTINGS_FIX):
+            problems.append(
+                f"pyproject.toml allows deadline {HIGHEST_DEADLINE_WITHOUT_QUEUE_SETTINGS_FIX}: {req}"
+            )
+    for line in constraints:
+        constraint = Requirement(line)
+        if constraint.name == "deadline" and not constraint.specifier.contains("0.61.0"):
+            problems.append(f"the bundle constraint excludes deadline 0.61.0: {line}")
+    return problems
+
+
+def _base_environment_resolution(tmp_path, monkeypatch) -> "tuple[str | None, list[str]]":
+    """The --python-version and constraint lines the real base-environment install uses."""
+    installs: list[list[str]] = []
+    constraints: list[str] = []
+
+    def record(args, **kwargs):
+        if args[1:3] == ["pip", "install"]:
+            installs.append(args)
+            if "--constraint" in args:
+                path = Path(args[args.index("--constraint") + 1])
+                constraints.extend(
+                    line.strip() for line in path.read_text().splitlines() if line.strip()
+                )
+        return subprocess.CompletedProcess(args, 0, stdout=_pip_list_output("awscrt"))
+
+    monkeypatch.setattr(deps_bundle.subprocess, "run", record)
+    deps_bundle._build_base_environment(
+        tmp_path, [deps_bundle.Dependency(r) for r in _raw_dependencies()]
+    )
+    assert installs, "the build must install the base environment"
+    args = installs[0]
+    resolve_python = (
+        args[args.index("--python-version") + 1] if "--python-version" in args else None
+    )
+    return resolve_python, constraints
+
+
+def test_bundle_resolved_past_python_3_9_requires_the_queue_settings_fix(tmp_path, monkeypatch):
+    """Fails the day the bundle stops resolving for Python 3.9 without raising the floor.
+
+    While the bundle resolves for 3.9 it is held on botocore 1.42.x and needs nothing more. Drop
+    3.9 from SUPPORTED_PYTHON_VERSIONS (or resolve for the build host's Python) and the bundle
+    picks up a current botocore; the same change must then raise the deadline floor to 0.61.0
+    and remove the `deadline<0.60.12` bundle constraint.
+    """
+    resolve_python, constraints = _base_environment_resolution(tmp_path, monkeypatch)
+    deadline_reqs = [r for r in _base_dependencies() if r.name == "deadline"]
+    problems = _queue_settings_fix_problems(resolve_python, deadline_reqs, constraints)
+    assert not problems, (
+        f"The bundle is resolved for Python {resolve_python or 'of the build host'}, so it gets a "
+        "botocore that knows the new queue job attachment settings fields, and deadline "
+        f"{HIGHEST_DEADLINE_WITHOUT_QUEUE_SETTINGS_FIX} and earlier fail with a TypeError on "
+        "them. Raise the deadline floor to 0.61.0 and remove the `deadline<0.60.12` constraint "
+        "in scripts/deps_bundle.py: " + "; ".join(problems)
+    )
+
+
+@pytest.mark.parametrize(
+    ("resolve_python", "requirement", "constraints", "expected"),
+    [
+        # Today: resolved for 3.9, held on botocore 1.42.x, so the old floor is fine.
+        ("3.9", "deadline >= 0.60.4,< 0.62", ["deadline<0.60.12"], 0),
+        # 3.9 dropped but nothing else changed: both the floor and the constraint are flagged.
+        ("3.10", "deadline >= 0.60.4,< 0.62", ["urllib3<2", "deadline<0.60.12"], 2),
+        # 3.9 dropped and the constraint removed, but the floor left alone.
+        ("3.10", "deadline >= 0.60.4,< 0.62", ["urllib3<2"], 1),
+        # Resolved with the build host's Python: same rule as 3.10.
+        (None, "deadline >= 0.60.4,< 0.62", [], 1),
+        # 3.9 dropped done right.
+        ("3.10", "deadline >= 0.61.0,< 0.62", ["urllib3<2"], 0),
+    ],
+)
+def test_queue_settings_fix_problems(resolve_python, requirement, constraints, expected):
+    assert (
+        len(_queue_settings_fix_problems(resolve_python, [Requirement(requirement)], constraints))
+        == expected
+    )
