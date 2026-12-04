@@ -1,3 +1,7 @@
+## 0.7.17 (2026-12-04)
+
+### Bug Fixes
+* pip installs of this package can now use deadline 0.61. That version fixes a `TypeError` in job submission with job attachments and in the `deadline job download-output`, `deadline job download-input` and `deadline manifest` commands. The error happened when a queue's job attachment settings had new fields from the service. (#451)
 ## 0.7.16 (2026-12-01)
 
 ### Features
