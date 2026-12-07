@@ -65,7 +65,40 @@ class QtSession:
             time.sleep(0.1)
         if cancel:
             subprocess.run(
-                ["xdotool", "windowactivate", "--sync", windows[0], "key", "Escape"],
+                ["xdotool", "windowactivate", "--sync", windows[0]],
+                check=True,
+                timeout=10,
+            )
+            geometry = subprocess.run(
+                ["xdotool", "getwindowgeometry", "--shell", windows[0]],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            dimensions = dict(line.split("=", 1) for line in geometry.stdout.splitlines())
+            width, height = int(dimensions["WIDTH"]), int(dimensions["HEIGHT"])
+            assert width > 80 and height > 50, dimensions
+            # SideFX's native warning has no Qt button to inspect. Cancel is
+            # its rightmost bottom button; Escape is ignored unless the
+            # production displayMessage call supplies a close_choice.
+            x, y = width - 40, height - 25
+            (self.work / "native-cancel-click.json").write_text(
+                json.dumps({"window": windows[0], "geometry": dimensions, "x": x, "y": y}),
+                encoding="utf-8",
+            )
+            subprocess.run(
+                [
+                    "xdotool",
+                    "mousemove",
+                    "--sync",
+                    "--window",
+                    windows[0],
+                    str(x),
+                    str(y),
+                    "click",
+                    "1",
+                ],
                 check=True,
                 timeout=10,
             )
