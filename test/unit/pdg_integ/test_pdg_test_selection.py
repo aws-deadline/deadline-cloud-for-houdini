@@ -40,6 +40,7 @@ _REFUSAL_SCENES: Set[str] = {
     "local_file_unreachable",
     "attribute_as_variable",
     "cached_outputs",
+    "read_files_step",
     "unsaved_scene",
     "no_farm_work",
     "in_process_copies_and_second_scheduler",
