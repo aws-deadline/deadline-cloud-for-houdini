@@ -1491,6 +1491,30 @@ def test_files_on_disk_are_described_as_pdg_takes_them_from_cache(
     assert "forever" not in refusal.detail
 
 
+def test_a_video_node_with_a_codec_houdinis_ffmpeg_lacks_is_refused_naming_the_codec() -> None:
+    """The video item would fail here once every task above it ran, so the cook is refused first."""
+    nodes: List[NodeInfo] = [
+        _node("render"),
+        _node("video", ["render"], unavailable_video_codec="libx264"),
+    ]
+    verdict: Verdict = validate(_ctx(nodes))
+    (refusal,) = [
+        r for r in verdict.refusals if r.scenario is RefusalScenario.VIDEO_CODEC_UNAVAILABLE
+    ]
+    assert refusal.subject == "video"
+    assert "'libx264'" in refusal.detail
+    assert "Video Codec menu" in refusal.remedy
+
+
+def test_a_video_node_outside_the_cook_is_not_refused_for_its_codec() -> None:
+    """A node this cook doesn't run can't fail it."""
+    nodes: List[NodeInfo] = [
+        _node("render", in_cook_set=True),
+        _node("video", ["render"], in_cook_set=False, unavailable_video_codec="libx264"),
+    ]
+    assert not _subjects(validate(_ctx(nodes)), RefusalScenario.VIDEO_CODEC_UNAVAILABLE)
+
+
 def test_cached_output_returns_an_empty_string_when_nothing_is_on_disk() -> None:
     """The helper returns "", the value the caller treats as "not cached", when no output exists."""
     # The caller keeps a found path only when it is truthy, so the empty value must

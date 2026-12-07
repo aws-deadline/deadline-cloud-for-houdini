@@ -329,7 +329,11 @@ class HoudiniPdgHost:
         graph_nodes: List[Any] = _graph_nodes(context)
         cook_set: Optional[FrozenSet[str]] = cook_set_names(_attr(context, "cookSet"))
         infos: Tuple[NodeInfo, ...] = readers.node_infos(
-            graph_nodes, dependency_graph, cook_set, only_items_in_cook=True
+            graph_nodes,
+            dependency_graph,
+            cook_set,
+            only_items_in_cook=True,
+            video_encoders=_video_encoders,
         )
         # Every name an override may use for this scheduler, even when its node can't be found.
         names: Set[str] = {_name(self._scheduler)}
@@ -807,6 +811,11 @@ def _expand_variables(text: str) -> str:
     return str(hou.text.expandString(text))
 
 
+def _video_encoders() -> FrozenSet[str]:
+    """The video encoders Houdini's own ffmpeg has on this machine, as FFmpeg Encode Video checks them."""
+    return frozenset(hou.videoEncoders(hou.videoDriver.FFmpeg, True))
+
+
 def _has_queued_item(node: Any) -> bool:
     """Whether PDG has queued one of the node's items in this cook."""
     return any(
@@ -1150,7 +1159,9 @@ def _check_network(
         return Verdict(), GraphSnapshot(steps=())
     graph_nodes: List[Any] = _graph_nodes(context)
     infos: Tuple[NodeInfo, ...] = _clear_own_overrides(
-        readers.node_infos(graph_nodes, dependency_graph, cook_set), graph_nodes, _names_of(node)
+        readers.node_infos(graph_nodes, dependency_graph, cook_set, video_encoders=_video_encoders),
+        graph_nodes,
+        _names_of(node),
     )
     snapshot: GraphSnapshot = synthesize(infos)
     working_dir: str = settings.working_dir if settings is not None else ""
