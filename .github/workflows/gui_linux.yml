@@ -84,6 +84,7 @@ jobs:
           harness="$RUNNER_TEMP/houdini-gui-harness"
           mkdir -p "$harness/pipeline" "$harness/test"
           cp -R test/houdini_submitter_ui "$harness/test/"
+          cp -R test/gui_harness "$harness/test/"
           for file in check-houdini-linux-graphics.sh install-houdini-gui-linux.py \
             prepare-houdini-linux-graphics.sh prepare-houdini-gui-dependencies.py \
             run-houdini-gui-linux.py run-houdini-gui-baseline.py; do
@@ -94,6 +95,8 @@ jobs:
           cp "$harness/pipeline/"* pipeline/
           rm -rf test/houdini_submitter_ui
           cp -R "$harness/test/houdini_submitter_ui" test/
+          rm -rf test/gui_harness
+          cp -R "$harness/test/gui_harness" test/
           cp "$harness/requirements-gui-testing.txt" .
           echo "HOUDINI_GUI_TESTED_SHA=$sha" >> "$GITHUB_ENV"
           echo "Tested source: $sha" >> "$GITHUB_STEP_SUMMARY"
@@ -112,13 +115,20 @@ jobs:
           python -m venv --system-site-packages "$RUNNER_TEMP/houdini-gui-env"
           "$RUNNER_TEMP/houdini-gui-env/bin/python" -m pip install \
             -e . -r requirements-testing.txt -r requirements-integ-testing.txt -r requirements-gui-testing.txt
-          "$RUNNER_TEMP/houdini-gui-env/bin/python" -c \
-            "import site; site.addsitedir('/usr/lib/python3/dist-packages'); import pyatspi"
-          echo /usr/lib/python3/dist-packages > "$RUNNER_TEMP/houdini-gui-env/lib/python3.12/site-packages/linux-accessibility.pth"
           "$RUNNER_TEMP/houdini-gui-env/bin/python" pipeline/prepare-houdini-gui-dependencies.py \
             --directory "$RUNNER_TEMP/houdini-gui-dcc-deps"
           echo "HOUDINI_GUI_DEPENDENCIES=$RUNNER_TEMP/houdini-gui-dcc-deps" >> "$GITHUB_ENV"
           git lfs pull --include='test/integ/**'
+      - name: Validate Qt driver on real widgets before consuming a license
+        env:
+          QT_QPA_PLATFORM: offscreen
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          # This is runner Python only. Houdini retains its own bundled Qt.
+          "$RUNNER_TEMP/houdini-gui-env/bin/python" -m pip install 'PySide6==6.8.3'
+          "$RUNNER_TEMP/houdini-gui-env/bin/python" -m pytest \
+            test/gui_harness --no-cov --numprocesses=0 -vv \
+            --junitxml="$RUNNER_TEMP/houdini-gui-artifacts/qt-harness-junit.xml"
       - name: Validate the owned X11 desktop and graphics context
         env:
           GRAPHICS: ${{ inputs.graphics || 'gpu' }}

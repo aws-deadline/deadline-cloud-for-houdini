@@ -21,52 +21,6 @@ sys.path.insert(0, os.environ["HOUDINI_GUI_REPO"] + "/src/deadline/houdini_submi
 from PySide6.QtCore import QTimer, qVersion  # noqa: E402
 
 
-def probe_linux_accessibility(status):
-    """Record the vendor's native Qt provider without replacing its runtime."""
-    from PySide6.QtGui import QAccessible
-    from PySide6.QtWidgets import QApplication, QWidget
-
-    nodes = []
-
-    def visit(interface, depth):
-        if interface is None or depth > 12 or len(nodes) >= 1500:
-            return
-        state = interface.state()
-        nodes.append(
-            {
-                "role": interface.role().name,
-                "name": interface.text(QAccessible.Text.Name),
-                "visible": not state.invisible,
-                "children": interface.childCount(),
-            }
-        )
-        for index in range(interface.childCount()):
-            visit(interface.child(index), depth + 1)
-
-    result = {
-        "active": QAccessible.isActive(),
-        "session_bus_present": bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")),
-        "no_at_bridge": os.environ.get("NO_AT_BRIDGE"),
-        "visible_widgets": [
-            {
-                "class": widget.metaObject().className(),
-                "title": widget.windowTitle(),
-                "children": len(widget.findChildren(QWidget)),
-            }
-            for widget in QApplication.topLevelWidgets()
-            if widget.isVisible()
-        ],
-        "nodes": nodes,
-    }
-    try:
-        for widget in QApplication.topLevelWidgets():
-            if widget.isVisible():
-                visit(QAccessible.queryAccessibleInterface(widget), 0)
-    except Exception:
-        result["error"] = traceback.format_exc()
-    status.with_name("native-accessibility.json").write_text(json.dumps(result, indent=2))
-
-
 def open_submitter():
     status = Path(os.environ["HOUDINI_GUI_STATUS"])
     startup = {}
@@ -74,10 +28,6 @@ def open_submitter():
         if hou.qt.mainWindow() is None:
             QTimer.singleShot(1000, open_submitter)
             return
-        if sys.platform == "linux":
-            from PySide6.QtGui import QAccessible
-
-            QAccessible.setActive(True)
         viewer = hou.ui.curDesktop().paneTabOfType(hou.paneTabType.SceneViewer)
         startup = {
             "houdini_version": hou.applicationVersionString(),
@@ -218,9 +168,24 @@ def open_submitter():
         )
         from deadline_cloud_for_houdini.submitter import submit_callback
 
-        submit_callback({"node": rop})
         if sys.platform == "linux":
-            QTimer.singleShot(1000, lambda: probe_linux_accessibility(status))
+            from deadline_cloud_for_houdini.submitter import _ROP_SUBMITTER_DIALOGS
+
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from qt_driver import QtDriver
+
+            # Start before submit_callback: missing-input can immediately open
+            # a Houdini-native modal loop, with no submitter dialog to parent to.
+            driver = QtDriver(
+                hou.qt.mainWindow(),
+                lambda: _ROP_SUBMITTER_DIALOGS.get(rop.sessionId()),
+                os.environ["HOUDINI_GUI_QT_RESULT"],
+                scenario,
+                json.loads(os.environ["HOUDINI_GUI_QT_CUSTOM"]),
+                prompts,
+            )
+            hou.qt.mainWindow()._deadline_test_qt_driver = driver
+        submit_callback({"node": rop})
         if scenario in ("lifecycle", "login"):
             from deadline_cloud_for_houdini.submitter import _ROP_SUBMITTER_DIALOGS
 
@@ -247,6 +212,10 @@ def open_submitter():
                         node_id = rop.sessionId()
                         rop.destroy()
                         result = {"dialog_released": node_id not in _ROP_SUBMITTER_DIALOGS}
+                        if sys.platform == "linux":
+                            from shiboken6 import isValid
+
+                            result["dialog_hidden"] = not isValid(dialog) or not dialog.isVisible()
                     elif scenario == "login" and action == "login":
                         import threading
                         import time

@@ -33,7 +33,7 @@ def test_rop_tool_is_modeless_and_retained_until_destroyed(rop_lifetime_node):
     try:
         dialog.show.assert_called_once_with()
         dialog.exec_.assert_not_called()
-        dialog.setAttribute.assert_called_once_with(qt.WA_DeleteOnClose, True)
+        dialog.setAttribute.assert_called_once_with(qt.WidgetAttribute.WA_DeleteOnClose, True)
         assert submitter._ROP_SUBMITTER_DIALOGS[42] is dialog
     finally:
         dialog.destroyed.connect.call_args.args[0]()

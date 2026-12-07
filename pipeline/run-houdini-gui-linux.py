@@ -308,30 +308,6 @@ def main():
     with license_tunnel(artifacts) as server:
         environment.update(SESI_LMHOST=server, HOUDINI_GUI_LICENSE_SERVER=server)
         with desktop(artifacts, environment, args.graphics), license_proxy(artifacts, environment):
-            bus = subprocess.run(
-                [
-                    "dbus-send",
-                    "--session",
-                    "--print-reply",
-                    "--dest=org.a11y.Bus",
-                    "/org/a11y/bus",
-                    "org.a11y.Bus.GetAddress",
-                ],
-                env=environment,
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-            (artifacts / "accessibility-bus.json").write_text(
-                json.dumps(
-                    {
-                        "session_bus_present": bool(environment.get("DBUS_SESSION_BUS_ADDRESS")),
-                        "accessibility_bus_verified": bus.returncode == 0 and "unix:" in bus.stdout,
-                        "exit_code": bus.returncode,
-                    },
-                    indent=2,
-                )
-            )
             with (artifacts / "pytest.log").open("w") as log:
                 process = launch(
                     [

@@ -139,6 +139,7 @@ def main() -> int:
     (artifacts / "openjd-state").mkdir(exist_ok=False)
     server = MockDeadlineServerProcess(MockDeadlineScenario()).start()
     try:
+        assert server.base_url is not None and server.backend is not None
         config = artifacts / "baseline-config"
         write_deadline_config(
             config,

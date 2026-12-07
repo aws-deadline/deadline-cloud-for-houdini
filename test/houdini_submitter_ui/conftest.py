@@ -14,16 +14,26 @@ from deadline_test_fixtures.deadline_mock import (
     build_mock_environment,
     write_deadline_config,
 )
-from deadline_test_fixtures.xa11y import find_accessibility_app
 
 sys.path.insert(0, str(Path(__file__).parent))
 if sys.platform == "win32":
+    from deadline_test_fixtures.xa11y import find_accessibility_app
+
     from _windows_process import WindowsProcessJob
     from _unelevated_process import UnelevatedWindowsProcess, allow_test_directory
 else:
     from _linux_process import LinuxProcessGroup, launch
+    from _qt_session import QtSession
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+def pytest_ignore_collect(collection_path, config):
+    # Separate backend-specific test modules; Linux needs neither pyatspi nor
+    # xa11y discovery. Both backends exercise the same eight scenarios.
+    if sys.platform == "linux":
+        return collection_path.name in ("test_submitter_ui.py", "test_submission_ui.py")
+    return collection_path.name == "test_linux_qt.py"
 
 
 def pytest_collection_modifyitems(config, items):
@@ -106,7 +116,12 @@ def gui_session(request, tmp_path):
         QT_ACCESSIBILITY="1",
     )
     if sys.platform == "linux":
-        env.update(QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1", QT_QPA_PLATFORM="xcb")
+        env.update(
+            QT_QPA_PLATFORM="xcb",
+            HOUDINI_GUI_QT_RESULT=str(tmp_path / "qt-result.json"),
+            HOUDINI_GUI_QT_CUSTOM=json.dumps(request.node.callspec.params.get("custom", False)),
+            HOUDINI_GUI_QT_FARM_NAME=mock_server.scenario.farm["displayName"],
+        )
     env.pop("PYTHONHOME", None)
     env.pop("PYTHONPATH", None)
     stdout = (tmp_path / "native.stdout.log").open("w", encoding="utf-8")
@@ -150,7 +165,10 @@ def gui_session(request, tmp_path):
                 for band in viewport.convert("RGB").getextrema()
             ), startup
         print(f"Real GUI startup: {startup}")
-        app = find_accessibility_app(process.pid, timeout=60)
+        if sys.platform == "win32":
+            app = find_accessibility_app(process.pid, timeout=60)
+        else:
+            app = QtSession(process, tmp_path)
         env["PYTHONPATH"] = str(Path(__file__).parent / "_python")
         yield app, export, mock_server.backend, tmp_path, env
     finally:
@@ -160,7 +178,7 @@ def gui_session(request, tmp_path):
             )
         except Exception as exc:
             print(f"Final mock capture failed: {exc}")
-        if app is not None:
+        if app is not None and sys.platform == "win32":
             try:
                 (tmp_path / "accessibility.txt").write_text(
                     app.dump(max_depth=15), encoding="utf-8"
