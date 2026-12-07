@@ -56,7 +56,7 @@ jobs:
   GUI:
     if: >-
       github.repository == 'aws-deadline/deadline-cloud-for-houdini' &&
-      (github.ref == 'refs/heads/mainline' || github.ref == 'refs/heads/fix-publish-python-version')
+      (github.ref == 'refs/heads/mainline' || github.ref == 'refs/heads/feature/ci-tests')
     runs-on: ${{ inputs.graphics == 'software' && 'ubuntu-24.04' || 'aws-deadline_ubuntu-24.04_gpu-t4-4-core' }}
     timeout-minutes: 60
     concurrency:
