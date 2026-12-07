@@ -102,6 +102,72 @@
                 <addFilesToUninstaller files="${destinationDir}/${deadline_package_file_name}"/>
             </actionList>
         </actionDefinition>
+        <!-- Copy the package file into the packages folder of every install of one Houdini version.
+        A folder named like a Houdini install but without a packages folder is not an install,
+        so nothing is created there. A link and the install it points at are counted once. -->
+        <actionDefinition name="fnCopyHoudiniPackageFileToInstalls">
+            <parameterList>
+                <stringParameter name="version"/>
+            </parameterList>
+            <actionList>
+                <setInstallerVariable name="houdini_install_patterns" value="/opt/hfs${version}/packages /opt/hfs${version}.*/packages">
+                    <ruleList>
+                        <platformTest type="linux"/>
+                    </ruleList>
+                </setInstallerVariable>
+                <setInstallerVariable name="houdini_install_patterns" value="/Applications/Houdini/Houdini${version}.*/Frameworks/Houdini.framework/Versions/Current/Resources/packages">
+                    <ruleList>
+                        <platformTest type="osx"/>
+                    </ruleList>
+                </setInstallerVariable>
+                <runProgram>
+                    <program>/bin/sh</program>
+                    <programArguments>-c "for d in ${houdini_install_patterns}; do if [ -d \$d ]; then (cd \$d &amp;&amp; pwd -P); fi; done | sort -u"</programArguments>
+                </runProgram>
+                <setInstallerVariable name="houdini_found_packagedirs" value="${program_stdout}"/>
+                <foreach variables="houdini_found_packagedir" values="${houdini_found_packagedirs}">
+                    <actionList>
+                        <fnCopyHoudiniPackageFile destinationDir="${houdini_found_packagedir}"/>
+                    </actionList>
+                </foreach>
+                <showWarning text="No Houdini ${version} install was found, so its package file was not installed. Run the installer again and give that version's packages folder.">
+                    <ruleList>
+                        <compareText logic="equals" text="${houdini_found_packagedirs}" value=""/>
+                    </ruleList>
+                </showWarning>
+            </actionList>
+        </actionDefinition>
+        <!-- Copy the package file for one Houdini version: into packageDir when it is given,
+        into the user preferences folder for a user install, and otherwise into every install found. -->
+        <actionDefinition name="fnInstallHoudiniPackageFile">
+            <parameterList>
+                <stringParameter name="version"/>
+                <stringParameter name="packageDir"/>
+            </parameterList>
+            <actionList>
+                <if>
+                    <conditionRuleList>
+                        <compareText logic="does_not_equal" text="${packageDir}" value=""/>
+                    </conditionRuleList>
+                    <actionList>
+                        <fnCopyHoudiniPackageFile destinationDir="${packageDir}"/>
+                    </actionList>
+                    <elseActionList>
+                        <if>
+                            <conditionRuleList>
+                                <compareText logic="equals" text="${installscope}" value="user"/>
+                            </conditionRuleList>
+                            <actionList>
+                                <fnCopyHoudiniPackageFile destinationDir="${houdini_user_pref_dir_default}${version}/packages"/>
+                            </actionList>
+                            <elseActionList>
+                                <fnCopyHoudiniPackageFileToInstalls version="${version}"/>
+                            </elseActionList>
+                        </if>
+                    </elseActionList>
+                </if>
+            </actionList>
+        </actionDefinition>
     </functionDefinitionList>
     <componentList>
         <component>
@@ -112,11 +178,11 @@
                 <directoryParameter>
                     <name>houdini_19_5_packagedir</name>
                     <description>Houdini 19.5 Packages Directory</description>
-                    <explanation>Enter the path to the Houdini 19.5 packages directory. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
-                    <allowEmptyValue>0</allowEmptyValue>
+                    <explanation>Enter the path to the Houdini 19.5 packages directory. For a system install, leave it empty to install into every Houdini 19.5 found in /opt or /Applications/Houdini. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
+                    <allowEmptyValue>1</allowEmptyValue>
                     <ask>yes</ask>
                     <cliOptionName>houdini-19-5-package-dir</cliOptionName>
-                    <cliOptionText>Path to the Houdini 19.5 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path.</cliOptionText>
+                    <cliOptionText>Path to the Houdini 19.5 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path. Otherwise a user install defaults to the user preferences folder, and a system install copies the package file into every Houdini 19.5 found in /opt or /Applications/Houdini.</cliOptionText>
                     <mustBeWritable>yes</mustBeWritable>
                     <!-- Do not show this parameter on Windows; we will just add the installation directory to HOUDINI_PACKAGE_DIR. -->
                     <ruleList>
@@ -135,33 +201,6 @@
                                 <setInstallerVariable name="houdini_19_5_packagedir" value="${houdini_user_pref_dir_default}19.5/packages"/>
                             </actionList>
                         </if>
-
-                        <!-- System (any): Set based on default Houdini location for the OS -->
-                        <if>
-                            <conditionRuleEvaluationLogic>and</conditionRuleEvaluationLogic>
-                            <conditionRuleList>
-                                <compareText logic="equals" text="${houdini_19_5_packagedir}" value=""/>
-                                <compareText logic="equals" text="${installscope}" value="system"/>
-                            </conditionRuleList>
-                            <actionList>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="linux" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_19_5_packagedir" value="/opt/hfs19.5/packages"/>
-                                    </actionList>
-                                </if>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="osx" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_19_5_packagedir" value="/Applications/Houdini/Current/Frameworks/Houdini.framework/Versions/Current/Resources/packages"/>
-                                    </actionList>
-                                </if>
-                            </actionList>
-                        </if>
                     </preShowPageActionList>
                 </directoryParameter>
             </parameterList>
@@ -176,7 +215,7 @@
                         <fnAddPathEnvironmentVariable name="HOUDINI_PACKAGE_DIR" value="${houdini_packagedir}" scope="${installscope}"/>
                     </actionList>
                     <elseActionList>
-                        <fnCopyHoudiniPackageFile destinationDir="${houdini_19_5_packagedir}" />
+                        <fnInstallHoudiniPackageFile version="19.5" packageDir="${houdini_19_5_packagedir}" />
                     </elseActionList>
                 </if>
             </postInstallationActionList>
@@ -189,11 +228,11 @@
                 <directoryParameter>
                     <name>houdini_20_0_packagedir</name>
                     <description>Houdini 20.0 Packages Directory</description>
-                    <explanation>Enter the path to the Houdini 20.0 packages directory. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
-                    <allowEmptyValue>0</allowEmptyValue>
+                    <explanation>Enter the path to the Houdini 20.0 packages directory. For a system install, leave it empty to install into every Houdini 20.0 found in /opt or /Applications/Houdini. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
+                    <allowEmptyValue>1</allowEmptyValue>
                     <ask>yes</ask>
                     <cliOptionName>houdini-20-0-package-dir</cliOptionName>
-                    <cliOptionText>Path to the Houdini 20.0 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path.</cliOptionText>
+                    <cliOptionText>Path to the Houdini 20.0 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path. Otherwise a user install defaults to the user preferences folder, and a system install copies the package file into every Houdini 20.0 found in /opt or /Applications/Houdini.</cliOptionText>
                     <mustBeWritable>yes</mustBeWritable>
                     <!-- Do not show this parameter on Windows; we will just add the installation directory to HOUDINI_PACKAGE_DIR. -->
                     <ruleList>
@@ -212,33 +251,6 @@
                                 <setInstallerVariable name="houdini_20_0_packagedir" value="${houdini_user_pref_dir_default}20.0/packages"/>
                             </actionList>
                         </if>
-
-                        <!-- System (any): Set based on default Houdini location for the OS -->
-                        <if>
-                            <conditionRuleEvaluationLogic>and</conditionRuleEvaluationLogic>
-                            <conditionRuleList>
-                                <compareText logic="equals" text="${houdini_20_0_packagedir}" value=""/>
-                                <compareText logic="equals" text="${installscope}" value="system"/>
-                            </conditionRuleList>
-                            <actionList>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="linux" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_20_0_packagedir" value="/opt/hfs20.0/packages"/>
-                                    </actionList>
-                                </if>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="osx" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_20_0_packagedir" value="/Applications/Houdini/Current/Frameworks/Houdini.framework/Versions/Current/Resources/packages"/>
-                                    </actionList>
-                                </if>
-                            </actionList>
-                        </if>
                     </preShowPageActionList>
                 </directoryParameter>
             </parameterList>
@@ -253,7 +265,7 @@
                         <fnAddPathEnvironmentVariable name="HOUDINI_PACKAGE_DIR" value="${houdini_packagedir}" scope="${installscope}"/>
                     </actionList>
                     <elseActionList>
-                        <fnCopyHoudiniPackageFile destinationDir="${houdini_20_0_packagedir}" />
+                        <fnInstallHoudiniPackageFile version="20.0" packageDir="${houdini_20_0_packagedir}" />
                     </elseActionList>
                 </if>
             </postInstallationActionList>
@@ -266,11 +278,11 @@
                 <directoryParameter>
                     <name>houdini_20_5_packagedir</name>
                     <description>Houdini 20.5 Packages Directory</description>
-                    <explanation>Enter the path to the Houdini 20.5 packages directory. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
-                    <allowEmptyValue>0</allowEmptyValue>
+                    <explanation>Enter the path to the Houdini 20.5 packages directory. For a system install, leave it empty to install into every Houdini 20.5 found in /opt or /Applications/Houdini. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
+                    <allowEmptyValue>1</allowEmptyValue>
                     <ask>yes</ask>
                     <cliOptionName>houdini-20-5-package-dir</cliOptionName>
-                    <cliOptionText>Path to the Houdini 20.5 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path.</cliOptionText>
+                    <cliOptionText>Path to the Houdini 20.5 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path. Otherwise a user install defaults to the user preferences folder, and a system install copies the package file into every Houdini 20.5 found in /opt or /Applications/Houdini.</cliOptionText>
                     <mustBeWritable>yes</mustBeWritable>
                     <!-- Do not show this parameter on Windows; we will just add the installation directory to HOUDINI_PACKAGE_DIR. -->
                     <ruleList>
@@ -289,33 +301,6 @@
                                 <setInstallerVariable name="houdini_20_5_packagedir" value="${houdini_user_pref_dir_default}20.5/packages"/>
                             </actionList>
                         </if>
-
-                        <!-- System (any): Set based on default Houdini location for the OS -->
-                        <if>
-                            <conditionRuleEvaluationLogic>and</conditionRuleEvaluationLogic>
-                            <conditionRuleList>
-                                <compareText logic="equals" text="${houdini_20_5_packagedir}" value=""/>
-                                <compareText logic="equals" text="${installscope}" value="system"/>
-                            </conditionRuleList>
-                            <actionList>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="linux" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_20_5_packagedir" value="/opt/hfs20.5/packages" />
-                                    </actionList>
-                                </if>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="osx" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_20_5_packagedir" value="/Applications/Houdini/Current/Frameworks/Houdini.framework/Versions/Current/Resources/packages"/>
-                                    </actionList>
-                                </if>
-                            </actionList>
-                        </if>
                     </preShowPageActionList>
                 </directoryParameter>
             </parameterList>
@@ -330,7 +315,7 @@
                         <fnAddPathEnvironmentVariable name="HOUDINI_PACKAGE_DIR" value="${houdini_packagedir}" scope="${installscope}"/>
                     </actionList>
                     <elseActionList>
-                        <fnCopyHoudiniPackageFile destinationDir="${houdini_20_5_packagedir}" />
+                        <fnInstallHoudiniPackageFile version="20.5" packageDir="${houdini_20_5_packagedir}" />
                     </elseActionList>
                 </if>
             </postInstallationActionList>
@@ -343,11 +328,11 @@
                 <directoryParameter>
                     <name>houdini_21_0_packagedir</name>
                     <description>Houdini 21.0 Packages Directory</description>
-                    <explanation>Enter the path to the Houdini 21.0 packages directory. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
-                    <allowEmptyValue>0</allowEmptyValue>
+                    <explanation>Enter the path to the Houdini 21.0 packages directory. For a system install, leave it empty to install into every Houdini 21.0 found in /opt or /Applications/Houdini. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
+                    <allowEmptyValue>1</allowEmptyValue>
                     <ask>yes</ask>
                     <cliOptionName>houdini-21-0-package-dir</cliOptionName>
-                    <cliOptionText>Path to the Houdini 21.0 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path.</cliOptionText>
+                    <cliOptionText>Path to the Houdini 21.0 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path. Otherwise a user install defaults to the user preferences folder, and a system install copies the package file into every Houdini 21.0 found in /opt or /Applications/Houdini.</cliOptionText>
                     <mustBeWritable>yes</mustBeWritable>
                     <!-- Do not show this parameter on Windows; we will just add the installation directory to HOUDINI_PACKAGE_DIR. -->
                     <ruleList>
@@ -366,33 +351,6 @@
                                 <setInstallerVariable name="houdini_21_0_packagedir" value="${houdini_user_pref_dir_default}21.0/packages"/>
                             </actionList>
                         </if>
-
-                        <!-- System (any): Set based on default Houdini location for the OS -->
-                        <if>
-                            <conditionRuleEvaluationLogic>and</conditionRuleEvaluationLogic>
-                            <conditionRuleList>
-                                <compareText logic="equals" text="${houdini_21_0_packagedir}" value=""/>
-                                <compareText logic="equals" text="${installscope}" value="system"/>
-                            </conditionRuleList>
-                            <actionList>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="linux" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_21_0_packagedir" value="/opt/hfs21.0/packages" />
-                                    </actionList>
-                                </if>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="osx" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_21_0_packagedir" value="/Applications/Houdini/Current/Frameworks/Houdini.framework/Versions/Current/Resources/packages"/>
-                                    </actionList>
-                                </if>
-                            </actionList>
-                        </if>
                     </preShowPageActionList>
                 </directoryParameter>
             </parameterList>
@@ -407,7 +365,7 @@
                         <fnAddPathEnvironmentVariable name="HOUDINI_PACKAGE_DIR" value="${houdini_packagedir}" scope="${installscope}"/>
                     </actionList>
                     <elseActionList>
-                        <fnCopyHoudiniPackageFile destinationDir="${houdini_21_0_packagedir}" />
+                        <fnInstallHoudiniPackageFile version="21.0" packageDir="${houdini_21_0_packagedir}" />
                     </elseActionList>
                 </if>
             </postInstallationActionList>
@@ -420,11 +378,11 @@
                 <directoryParameter>
                     <name>houdini_22_0_packagedir</name>
                     <description>Houdini 22.0 Packages Directory</description>
-                    <explanation>Enter the path to the Houdini 22.0 packages directory. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
-                    <allowEmptyValue>0</allowEmptyValue>
+                    <explanation>Enter the path to the Houdini 22.0 packages directory. For a system install, leave it empty to install into every Houdini 22.0 found in /opt or /Applications/Houdini. For easiest installation, Houdini should be installed before installing Deadline Cloud for Houdini.</explanation>
+                    <allowEmptyValue>1</allowEmptyValue>
                     <ask>yes</ask>
                     <cliOptionName>houdini-22-0-package-dir</cliOptionName>
-                    <cliOptionText>Path to the Houdini 22.0 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path.</cliOptionText>
+                    <cliOptionText>Path to the Houdini 22.0 packages directory. When the installer is run, if the HOUDINI_USER_PREF_DIR environment variable is set, this directory will default to the packages subdirectory at that path. Otherwise a user install defaults to the user preferences folder, and a system install copies the package file into every Houdini 22.0 found in /opt or /Applications/Houdini.</cliOptionText>
                     <mustBeWritable>yes</mustBeWritable>
                     <!-- Do not show this parameter on Windows; we will just add the installation directory to HOUDINI_PACKAGE_DIR. -->
                     <ruleList>
@@ -443,33 +401,6 @@
                                 <setInstallerVariable name="houdini_22_0_packagedir" value="${houdini_user_pref_dir_default}22.0/packages"/>
                             </actionList>
                         </if>
-
-                        <!-- System (any): Set based on default Houdini location for the OS -->
-                        <if>
-                            <conditionRuleEvaluationLogic>and</conditionRuleEvaluationLogic>
-                            <conditionRuleList>
-                                <compareText logic="equals" text="${houdini_22_0_packagedir}" value=""/>
-                                <compareText logic="equals" text="${installscope}" value="system"/>
-                            </conditionRuleList>
-                            <actionList>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="linux" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_22_0_packagedir" value="/opt/hfs22.0/packages" />
-                                    </actionList>
-                                </if>
-                                <if>
-                                    <conditionRuleList>
-                                        <platformTest type="osx" />   
-                                    </conditionRuleList>
-                                    <actionList>
-                                        <setInstallerVariable name="houdini_22_0_packagedir" value="/Applications/Houdini/Current/Frameworks/Houdini.framework/Versions/Current/Resources/packages"/>
-                                    </actionList>
-                                </if>
-                            </actionList>
-                        </if>
                     </preShowPageActionList>
                 </directoryParameter>
             </parameterList>
@@ -484,7 +415,7 @@
                         <fnAddPathEnvironmentVariable name="HOUDINI_PACKAGE_DIR" value="${houdini_packagedir}" scope="${installscope}"/>
                     </actionList>
                     <elseActionList>
-                        <fnCopyHoudiniPackageFile destinationDir="${houdini_22_0_packagedir}" />
+                        <fnInstallHoudiniPackageFile version="22.0" packageDir="${houdini_22_0_packagedir}" />
                     </elseActionList>
                 </if>
             </postInstallationActionList>
@@ -536,6 +467,16 @@
         <setInstallerVariable name="all_components" value="${all_components} deadline_cloud_for_houdini" />
     </initializationActionList>
     <readyToInstallActionList>
+        <!-- An unattended system install without prefix would go to the user's home, because
+        the installscope page that sets the system prefix runs only in the GUI. -->
+        <setInstallerVariable name="installdir" value="${platform_install_prefix}/${product_shortname}">
+            <ruleList>
+                <isTrue value="${individual_install}"/>
+                <compareText logic="equals" text="${installscope}" value="system"/>
+                <compareText logic="equals" text="${installdir}" value="${user_home_directory}/${product_shortname}"/>
+                <platformTest type="windows" negate="1"/>
+            </ruleList>
+        </setInstallerVariable>
         <if>
             <conditionRuleList>
                 <isTrue value="${individual_install}"/>
