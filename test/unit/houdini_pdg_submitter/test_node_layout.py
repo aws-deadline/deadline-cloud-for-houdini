@@ -17,7 +17,7 @@ import pytest
 from .houdini_fakes import FakeHou, install_hou
 from .test_scheduler_hda import NODE_SCRIPT, _flag, _parms
 
-from deadline.houdini_pdg.houdini.host import (
+from deadline.houdini_pdg_submitter.houdini.host import (
     move_queue_folders_above_submit,
     rebuild_layout_from_definition,
 )

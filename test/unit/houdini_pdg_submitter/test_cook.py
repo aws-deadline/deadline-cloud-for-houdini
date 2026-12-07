@@ -36,7 +36,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 from typing_extensions import TypeAlias
 
-from deadline.houdini_pdg.cook import (
+from deadline.houdini_pdg_submitter.cook import (
     ALLOWED_TRANSITIONS,
     Cook,
     CookServices,
@@ -47,7 +47,7 @@ from deadline.houdini_pdg.cook import (
     _OfferedItem,
     _WorkItemTracker,
 )
-from deadline.houdini_pdg.diagnostics import CookJournal
+from deadline.houdini_pdg_submitter.diagnostics import CookJournal
 from deadline.houdini_pdg.errors import (
     GraphRefusedError,
     JobSubmissionError,
@@ -64,7 +64,7 @@ from deadline.houdini_pdg.graph import (
     TaskKey,
     WorkItemSpec,
 )
-from deadline.houdini_pdg.houdini.settings import SchedulerSettings
+from deadline.houdini_pdg_submitter.houdini.settings import SchedulerSettings
 from deadline.houdini_pdg.ports import (
     CookPhase,
     CookSummary,
@@ -84,7 +84,7 @@ from deadline.houdini_pdg.validation import Refusal, RefusalScenario, Verdict
 _T0: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
 WORKING_DIR: str = "/proj/cook"
 JOB_ID: str = "job-" + "a" * 32
-PACKAGE_LOGGER: str = "deadline.houdini_pdg"
+PACKAGE_LOGGER: str = "deadline.houdini_pdg_submitter"
 #: How long apart ticks must be for each to poll the farm.
 POLL_SECONDS: float = 5
 
@@ -878,6 +878,26 @@ def test_the_journal_hears_info_lines_for_the_life_of_the_cook(before: int, duri
         assert any(line.startswith("The cook ended Cooking") for line in lines)
     finally:
         package.setLevel(saved)
+
+
+def test_the_journal_keeps_lines_from_the_core_package_and_this_one() -> None:
+    """The cook's own lines and the shared core's, such as validation's, both reach the journal.
+
+    The cook moved to ``deadline.houdini_pdg_submitter``, and the checks it runs stayed in
+    ``deadline.houdini_pdg``. Both loggers are handed back as found once the cook closes.
+    """
+    core: logging.Logger = logging.getLogger("deadline.houdini_pdg")
+    core_level: int = core.level
+    h: Harness = Harness()
+    h.start()
+    logging.getLogger("deadline.houdini_pdg.validation").info("a line from validation")
+    h.scheduler.on_schedule(handle("a_0"))
+    h.scheduler.on_stop_cook(True)
+    lines: List[str] = [r.getMessage() for r in h.journal.handler.records]
+    assert "a line from validation" in lines
+    assert any(line.startswith("Cooking job ") for line in lines)
+    assert h.journal.handler not in core.handlers
+    assert core.level == core_level
 
 
 def test_the_journal_records_the_cook_for_its_life(tmp_path: Any) -> None:

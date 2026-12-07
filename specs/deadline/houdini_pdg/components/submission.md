@@ -332,10 +332,10 @@ In the table, "node error" means the scheduler node shows the error, with at mos
 
 ## Where it lives
 
-- Submitter and its settings: `src/deadline/houdini_pdg/submitter.py`
+- Submitter and its settings: `src/deadline/houdini_pdg_submitter/submitter.py`
 - Submitter interface (port): `src/deadline/houdini_pdg/ports.py`
 - Helpers shared with the ROP submitter: `src/deadline/houdini_submitter/python/deadline_cloud_for_houdini/_job_bundle.py`
-- Scene files, listed inputs and output folders: `src/deadline/houdini_pdg/houdini/host.py`
+- Scene files, listed inputs and output folders: `src/deadline/houdini_pdg_submitter/houdini/host.py`
 
 The scheduler's composition root builds one submitter per cook, and Cook orchestration calls it through the port.
 

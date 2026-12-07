@@ -250,7 +250,7 @@ In the repository:
 - Installer component: `install_builder/deadline-cloud-for-houdini.xml`
 - Submitter package file: `packages/deadline_submitter_for_houdini.json`
 - Switch file: `packages/pdg_scheduler/deadline_cloud_pdg_scheduler.json`
-- Plugin folder source: `src/deadline/houdini_pdg/houdini_plugin/`
+- Plugin folder source: `src/deadline/houdini_pdg_submitter/houdini_plugin/`
 - Adaptor package: `pyproject.toml` (wheel contents) and `scripts/create_adaptor_packaging_artifact.sh`
 - Development install: `scripts/install_dev_submitter.py`
 
@@ -260,10 +260,11 @@ In the install folder:
 | --- | --- |
 | `pdg_scheduler/pdg/types/deadlinecloud/__init__.py` | The registration module |
 | `pdg_scheduler/otls/deadline_cloud_scheduler.hda/` | The scheduler HDA |
-| `python/deadline/houdini_pdg/` | The scheduler's Python package, with `_version.py` and without `houdini_plugin/` |
+| `python/deadline/houdini_pdg/` | The scheduler's shared Python package, with `_version.py` |
+| `python/deadline/houdini_pdg_submitter/` | The scheduler's workstation Python package, without `houdini_plugin/` |
 | `deadline_package/deadline_submitter_for_houdini.json` | The submitter package file |
 | `deadline_package/pdg_scheduler/deadline_cloud_pdg_scheduler.json` | The switch file |
 
-On the worker, the adaptor package holds `deadline/houdini_adaptor/` and `deadline/houdini_pdg/` with their dependencies, and no `deadline/houdini_submitter/`.
+On the worker, the adaptor package holds `deadline/houdini_adaptor/` and `deadline/houdini_pdg/` with their dependencies, and no `deadline/houdini_submitter/` or `deadline/houdini_pdg_submitter/`.
 
 [Back to the overview](../overview.md)

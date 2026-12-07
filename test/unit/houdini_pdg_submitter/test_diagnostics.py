@@ -28,8 +28,8 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from deadline.houdini_pdg import diagnostics
-from deadline.houdini_pdg.diagnostics import CookJournal
+from deadline.houdini_pdg_submitter import diagnostics
+from deadline.houdini_pdg_submitter.diagnostics import CookJournal
 from deadline.houdini_pdg.graph import (
     DeclaredFile,
     GraphSnapshot,
@@ -52,7 +52,7 @@ from deadline.houdini_pdg.validation import RefusalScenario
 
 START: datetime = datetime(2026, 10, 6, 13, 54, 30, tzinfo=timezone.utc)
 COOK_ID: str = "ca9a0704111122223333444455556666"
-PACKAGE_LOGGER: str = "deadline.houdini_pdg"
+PACKAGE_LOGGER: str = "deadline.houdini_pdg_submitter"
 OUTCOME_EVENT: str = "com.amazon.rum.deadline.houdini_pdg.cook_outcome"
 OUTCOMES: Set[str] = {"succeeded", "failed", "canceled", "refused", "setup_failed"}
 # The files every cook that reaches a snapshot writes, whatever its debug level.
@@ -1881,15 +1881,19 @@ def test_diagnostics_imports_only_the_standard_library_and_core_modules() -> Non
     """The journal imports no SDK, no ``hou``, and no ``pdg``, so the cook can hold it directly
     and the tests run without Houdini or AWS."""
     stdlib: Set[str] = set(getattr(sys, "stdlib_module_names", ())) | {"__future__"}
-    core: Set[str] = {"graph", "ports", "scene_reads", "validation", "errors", "houdini.readers"}
-    # Relative imports must name a core module, and absolute ones the standard library.
+    core: Set[str] = {
+        f"deadline.houdini_pdg.{name}"
+        for name in ("graph", "ports", "scene_reads", "validation", "errors")
+    }
+    # Relative imports must name the readers, and absolute ones a core module or the
+    # standard library.
     tree: ast.AST = ast.parse(Path(diagnostics.__file__).read_text(encoding="utf-8"))
     for stmt in ast.walk(tree):
         if isinstance(stmt, ast.ImportFrom) and stmt.level:
-            assert stmt.module in core
+            assert stmt.module == "houdini.readers"
         elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
             names: List[str] = (
                 [a.name for a in stmt.names] if isinstance(stmt, ast.Import) else [str(stmt.module)]
             )
             for name in names:
-                assert name.split(".")[0] in stdlib
+                assert name in core or name.split(".")[0] in stdlib

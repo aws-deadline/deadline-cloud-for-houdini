@@ -13,7 +13,7 @@ import pytest
 _SRC: str = os.path.join(os.path.dirname(__file__), "..", "..", "..", "src", "deadline")
 _NODE: str = os.path.join(
     _SRC,
-    "houdini_pdg",
+    "houdini_pdg_submitter",
     "houdini_plugin",
     "otls",
     "deadline_cloud_scheduler.hda",

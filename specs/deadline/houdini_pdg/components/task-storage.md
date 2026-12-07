@@ -254,7 +254,7 @@ sequenceDiagram
 - Task storage interface (port) and task address: `src/deadline/houdini_pdg/ports.py`
 - Task storage implementation: `src/deadline/houdini_pdg/task_storage.py`
 - Errors: `src/deadline/houdini_pdg/errors.py`
-- Built for a cook: `src/deadline/houdini_pdg/houdini_plugin/pdg/types/deadlinecloud/__init__.py`
+- Built for a cook: `src/deadline/houdini_pdg_submitter/houdini_plugin/pdg/types/deadlinecloud/__init__.py`
 - Built for a worker session: `src/deadline/houdini_adaptor/HoudiniAdaptor/adaptor.py`
 
 [Back to the overview](../overview.md)

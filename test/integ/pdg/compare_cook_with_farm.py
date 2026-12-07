@@ -38,7 +38,7 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[3] / "src/deadline/houdini_submitter/python")
 )
 
-from deadline.houdini_pdg.submitter import get_workstation_setting  # noqa: E402
+from deadline.houdini_pdg_submitter.submitter import get_workstation_setting  # noqa: E402
 
 from .farm import FarmQueue, FarmStep, FarmTask, FarmView, read_farm_view
 

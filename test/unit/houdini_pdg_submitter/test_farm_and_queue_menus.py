@@ -17,7 +17,7 @@ import pytest
 # The fakes come first, because they install the fake ``hou`` the host module imports.
 from .houdini_fakes import FakeHou, install_hou
 
-from deadline.houdini_pdg.houdini.host import FarmAndQueueMenus
+from deadline.houdini_pdg_submitter.houdini.host import FarmAndQueueMenus
 
 _NONE_SELECTED: str = "<none selected>"
 _LOG_IN: str = "Log in with Deadline Cloud Monitor or `deadline auth login`"
@@ -515,7 +515,7 @@ def test_a_queue_that_already_shows_the_saved_queue_is_not_set_again(
 # -- the menus' log lines --------------------------------------------------------
 
 #: The package logger the artist sets to INFO in Houdini's Python Shell to see these lines.
-_PACKAGE_LOGGER: str = "deadline.houdini_pdg"
+_PACKAGE_LOGGER: str = "deadline.houdini_pdg_submitter"
 _PREFIX: str = "Farm and Queue menus: "
 
 
@@ -527,7 +527,7 @@ def _menu_lines(
     lines: List[str] = [
         record.getMessage()[len(_PREFIX) :]
         for record in caplog.records
-        if record.name == "deadline.houdini_pdg.houdini.host"
+        if record.name == "deadline.houdini_pdg_submitter.houdini.host"
         and record.levelno == level
         and record.getMessage().startswith(_PREFIX)
     ]

@@ -28,17 +28,17 @@ from .houdini_fakes import (
     install_hou,
 )
 
-import deadline.houdini_pdg
-from deadline.houdini_pdg.cook import CookServices, ScheduleResult, SystemClock
+import deadline.houdini_pdg_submitter
+from deadline.houdini_pdg_submitter.cook import CookServices, ScheduleResult, SystemClock
 from deadline.houdini_pdg.errors import CookSetupError
-from deadline.houdini_pdg.houdini import host as host_module
-from deadline.houdini_pdg.houdini.host import HoudiniPdgHost
-from deadline.houdini_pdg.houdini.settings import SchedulerSettings
+from deadline.houdini_pdg_submitter.houdini import host as host_module
+from deadline.houdini_pdg_submitter.houdini.host import HoudiniPdgHost
+from deadline.houdini_pdg_submitter.houdini.settings import SchedulerSettings
 from deadline.houdini_pdg.ports import CookPhase, CookSummary
 
 #: The registration module's source, found from the installed package. PDG loads it by path, so the test does too.
 _REGISTRATION: str = os.path.join(
-    os.path.dirname(deadline.houdini_pdg.__file__),
+    os.path.dirname(deadline.houdini_pdg_submitter.__file__),
     *("houdini_plugin", "pdg", "types", "deadlinecloud", "__init__.py"),
 )
 
@@ -727,14 +727,16 @@ def test_submits_stop_logs_under_the_package_logger(
     One setLevel on the package's logger must show both lines, in this order.
     """
     # Submit stored a stop, and onStartCook takes it and refuses the cook start.
-    caplog.set_level(logging.INFO, logger="deadline.houdini_pdg")
+    caplog.set_level(logging.INFO, logger="deadline.houdini_pdg_submitter")
     network: FakeNetwork = build_network(PYRO_BONFIRE)
     scheduler: Any = _scheduler(network)
     path: str = network.scheduler_node.path()
     host_module.submit_stops[path] = ("The cook can't start.", "")
     assert scheduler.onStartCook(False, None) is False
     lines: List[str] = [
-        r.getMessage() for r in caplog.records if r.name.startswith("deadline.houdini_pdg.")
+        r.getMessage()
+        for r in caplog.records
+        if r.name.startswith("deadline.houdini_pdg_submitter.")
     ]
     assert lines == [
         f"Took Submit's stop for {path} in onStartCook",

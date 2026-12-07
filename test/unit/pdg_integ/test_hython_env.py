@@ -72,7 +72,7 @@ def test_hython_loads_this_checkout_and_the_given_config(tmp_path: Path) -> None
 
     src: Path = REPO_ROOT / "src" / "deadline"
     assert env["HOUDINI_PATH"].split(os.pathsep) == [
-        str(src / "houdini_pdg" / "houdini_plugin"),
+        str(src / "houdini_pdg_submitter" / "houdini_plugin"),
         str(src / "houdini_submitter"),
         "&",
     ]

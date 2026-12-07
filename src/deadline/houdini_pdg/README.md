@@ -111,19 +111,24 @@ The scheduler does not download outputs to your workstation. Steps hand files to
 
 ## Layout
 
+The code is in two packages. `deadline/houdini_pdg` holds what workers need, and `deadline/houdini_pdg_submitter` holds what only the workstation runs. The worker conda package drops every `deadline/*_submitter` folder, so workers never get the second one.
+
 | Module | What it does |
 |---|---|
-| `graph.py` | Maps a TOP network to the shape of one job |
-| `scene_reads.py` | Finds the files each step's scene reads, and which step writes them |
-| `validation.py` | Refuses graphs the scheduler cannot cook, before anything is uploaded |
-| `submitter.py` | Builds and submits the job through the same path as the ROP submitter |
-| `task_storage.py` | Stores work item payloads and output records in S3 |
-| `farm_job.py` | Releases each task when its inputs exist, and polls for results |
-| `cook.py` | Runs one cook, from PDG's start callback to its stop callback |
-| `diagnostics.py` | Writes each cook's debug directory and log |
-| `houdini/` | Reads PDG and Houdini objects, runs the checks before a cook starts, and runs the node's Submit button and its Farm and Queue menus |
-| `houdini_plugin/` | The scheduler registration, and the HDA that gives the node its parms, icon, help, and Tab menu entry. The installer copies it into the install folder's `pdg_scheduler` folder, which goes on `hpath` when you turn the scheduler on |
+| `houdini_pdg/graph.py` | Maps a TOP network to the shape of one job |
+| `houdini_pdg/scene_reads.py` | Finds the files each step's scene reads, and which step writes them |
+| `houdini_pdg/validation.py` | Refuses graphs the scheduler cannot cook, before anything is uploaded |
+| `houdini_pdg/task_storage.py` | Stores work item payloads and output records in S3 |
+| `houdini_pdg/ports.py`, `errors.py` | The interfaces and errors both halves share |
+| `houdini_pdg_submitter/submitter.py` | Builds and submits the job through the same path as the ROP submitter |
+| `houdini_pdg_submitter/farm_job.py` | Releases each task when its inputs exist, and polls for results |
+| `houdini_pdg_submitter/cook.py` | Runs one cook, from PDG's start callback to its stop callback |
+| `houdini_pdg_submitter/diagnostics.py` | Writes each cook's debug directory and log |
+| `houdini_pdg_submitter/houdini/` | Reads PDG and Houdini objects, runs the checks before a cook starts, and runs the node's Submit button and its Farm and Queue menus |
+| `houdini_pdg_submitter/houdini_plugin/` | The scheduler registration, and the HDA that gives the node its parms, icon, help, and Tab menu entry. The installer copies it into the install folder's `pdg_scheduler` folder, which goes on `hpath` when you turn the scheduler on |
+
+The submitter modules' old paths, such as `deadline.houdini_pdg.cook`, still import, because scenes and installs from 0.7.15 name them. A test fails if a worker module imports the submitter half.
 
 The worker side lives in `src/deadline/houdini_adaptor/pdg_actions.py`. The Houdini adaptor starts Houdini once per worker session. A stock PDG job script cooks in that Houdini, with the item's scene loaded fresh, and any other command runs through a shell.
 
-Only `houdini/host.py` and the registration module import `hou` or `pdg`. Everything else imports without Houdini, so the unit tests run anywhere.
+Only `houdini_pdg_submitter/houdini/host.py` and the registration module import `hou` or `pdg`. Everything else imports without Houdini, so the unit tests run anywhere.

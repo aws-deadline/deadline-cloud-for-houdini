@@ -284,8 +284,8 @@ sequenceDiagram
 
 ## Where it lives
 
-- Diagnostics: `src/deadline/houdini_pdg/diagnostics.py`
-- Built for each cook, with the telemetry client: `src/deadline/houdini_pdg/houdini_plugin/pdg/types/deadlinecloud/__init__.py`
-- Debug level read from the node and the environment: `src/deadline/houdini_pdg/houdini/host.py`
+- Diagnostics: `src/deadline/houdini_pdg_submitter/diagnostics.py`
+- Built for each cook, with the telemetry client: `src/deadline/houdini_pdg_submitter/houdini_plugin/pdg/types/deadlinecloud/__init__.py`
+- Debug level read from the node and the environment: `src/deadline/houdini_pdg_submitter/houdini/host.py`
 
 [Back to the overview](../overview.md)

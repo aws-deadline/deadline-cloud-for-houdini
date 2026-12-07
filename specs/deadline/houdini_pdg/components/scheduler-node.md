@@ -411,9 +411,9 @@ sequenceDiagram
 
 ## Where it lives
 
-- The node definition (parms, help, Tab menu entry, button callbacks, create and load scripts): `src/deadline/houdini_pdg/houdini_plugin/otls/deadline_cloud_scheduler.hda/Top_1deadlinecloudscheduler/`
-- Callback handling and the scheduler type's registration: `src/deadline/houdini_pdg/houdini_plugin/pdg/types/deadlinecloud/__init__.py`
-- Submit, the pre-cook checks, the menus, the node layout and the settings reads: `src/deadline/houdini_pdg/houdini/host.py`
-- The settings value: `src/deadline/houdini_pdg/houdini/settings.py`
+- The node definition (parms, help, Tab menu entry, button callbacks, create and load scripts): `src/deadline/houdini_pdg_submitter/houdini_plugin/otls/deadline_cloud_scheduler.hda/Top_1deadlinecloudscheduler/`
+- Callback handling and the scheduler type's registration: `src/deadline/houdini_pdg_submitter/houdini_plugin/pdg/types/deadlinecloud/__init__.py`
+- Submit, the pre-cook checks, the menus, the node layout and the settings reads: `src/deadline/houdini_pdg_submitter/houdini/host.py`
+- The settings value: `src/deadline/houdini_pdg_submitter/houdini/settings.py`
 
 [Back to the overview](../overview.md)

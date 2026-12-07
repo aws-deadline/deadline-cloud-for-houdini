@@ -31,7 +31,7 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "src/deadline/houdini_submitter/python")
 )
 
-from deadline.houdini_pdg.submitter import get_workstation_setting  # noqa: E402
+from deadline.houdini_pdg_submitter.submitter import get_workstation_setting  # noqa: E402
 
 # The variables naming the farm and queue the tests submit to.
 _FARM_ID_VARIABLE: str = "PDG_INTEG_FARM_ID"

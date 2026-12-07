@@ -116,6 +116,8 @@ def _validate_files(installation_path: Path) -> None:
     assert (pdg_dir / "pdg" / "types" / "deadlinecloud" / "__init__.py").is_file()
     assert (pdg_dir / "otls" / "deadline_cloud_scheduler.hda" / "INDEX__SECTION").is_file()
     assert (python_dir / "deadline" / "houdini_pdg" / "_version.py").is_file()
+    assert (python_dir / "deadline" / "houdini_pdg_submitter" / "cook.py").is_file()
+    assert not (python_dir / "deadline" / "houdini_pdg_submitter" / "houdini_plugin").exists()
     package_dir = installation_path / "deadline_package"
     pdg_package = package_dir / "pdg_scheduler" / "deadline_cloud_pdg_scheduler.json"
     assert json.loads(pdg_package.read_text()) == {

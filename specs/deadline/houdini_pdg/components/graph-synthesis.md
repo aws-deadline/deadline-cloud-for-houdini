@@ -297,7 +297,7 @@ sequenceDiagram
 
 - Graph mapping: `src/deadline/houdini_pdg/graph.py`
 - Scene reads, matching: `src/deadline/houdini_pdg/scene_reads.py`
-- Reading PDG and the scene: `src/deadline/houdini_pdg/houdini/readers.py`
+- Reading PDG and the scene: `src/deadline/houdini_pdg_submitter/houdini/readers.py`
 
 The readers take PDG and Houdini objects as they come and never import either, so the rest stays plain Python.
 

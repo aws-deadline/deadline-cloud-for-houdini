@@ -54,7 +54,7 @@ def hython_env(
     packages are skipped, so a dev install of another checkout isn't loaded instead.
     """
     houdini_path: List[str] = [
-        str(REPO_ROOT / "src" / "deadline" / "houdini_pdg" / "houdini_plugin"),
+        str(REPO_ROOT / "src" / "deadline" / "houdini_pdg_submitter" / "houdini_plugin"),
         str(REPO_ROOT / "src" / "deadline" / "houdini_submitter"),
         # Houdini's own folders, which "&" stands for.
         "&",

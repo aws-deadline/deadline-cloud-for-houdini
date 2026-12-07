@@ -354,7 +354,7 @@ The node error starts with a header line. Then it has one line per refusal, with
 ## Where it lives
 
 - Rules and checks: `src/deadline/houdini_pdg/validation.py`
-- Checks before a cook, the unsaved-scene check and the task count watch: `src/deadline/houdini_pdg/houdini/host.py`
+- Checks before a cook, the unsaved-scene check and the task count watch: `src/deadline/houdini_pdg_submitter/houdini/host.py`
 - The refusal error and its text: `src/deadline/houdini_pdg/errors.py`
 - Public reasons and fixes: `src/deadline/houdini_pdg/README.md`, section "Why a cook is refused"
 

@@ -34,17 +34,17 @@ def refusal_lines() -> Iterator[RefusalLineHandler]:
     """A handler collecting refusal lines, removed from the package's logger afterwards."""
     handler: RefusalLineHandler = capture_refusal_lines()
     yield handler
-    logging.getLogger("deadline.houdini_pdg").removeHandler(handler)
+    logging.getLogger("deadline.houdini_pdg_submitter").removeHandler(handler)
 
 
 def test_refusals_from_the_scheduler_and_the_cook_are_both_collected(
     refusal_lines: RefusalLineHandler,
 ) -> None:
     """A refusal is caught whichever module logs it, at the cook's start or inside the cook."""
-    logging.getLogger("deadline.houdini_pdg.registration").error(
+    logging.getLogger("deadline.houdini_pdg_submitter.registration").error(
         _REFUSAL_LINE, "/obj/topnet1/rop1", "rop_batch", "detail", "remedy"
     )
-    logging.getLogger("deadline.houdini_pdg.cook").error(
+    logging.getLogger("deadline.houdini_pdg_submitter.cook").error(
         _REFUSAL_LINE, "service1", "service_node", "detail", "remedy"
     )
     assert refusal_lines.refusals == [
@@ -55,7 +55,7 @@ def test_refusals_from_the_scheduler_and_the_cook_are_both_collected(
 
 def test_a_subject_with_parentheses_keeps_its_scenario(refusal_lines: RefusalLineHandler) -> None:
     """The scenario comes from the line's arguments, so a subject like "a (b)" can't be misread."""
-    logging.getLogger("deadline.houdini_pdg.cook").error(
+    logging.getLogger("deadline.houdini_pdg_submitter.cook").error(
         _REFUSAL_LINE, "/obj/geo (copy) parm 'file'", "local_file_unreachable", "d", "r"
     )
     assert refusal_lines.refusals == [
@@ -66,7 +66,7 @@ def test_a_subject_with_parentheses_keeps_its_scenario(refusal_lines: RefusalLin
 def test_other_lines_are_not_refusals(refusal_lines: RefusalLineHandler) -> None:
     """Errors and advisories that aren't refusal lines are left out."""
     # Two errors in other formats, and an advisory, which is logged as a warning.
-    logger: logging.Logger = logging.getLogger("deadline.houdini_pdg.cook")
+    logger: logging.Logger = logging.getLogger("deadline.houdini_pdg_submitter.cook")
     logger.error("onSchedule failed")
     logger.error("Refused, but not in the refusal format")
     logger.warning("%s (%s): %s", "write_summary", "in_process_node", "an advisory")
