@@ -39,7 +39,18 @@ class QtSession:
         deadline = time.monotonic() + 30
         while True:
             lookup = subprocess.run(
-                ["xdotool", "search", "--onlyvisible", "--pid", str(self.pid), "--name", title],
+                # xdotool defaults to OR across search criteria. Require both
+                # this process and the title before responding to a warning.
+                [
+                    "xdotool",
+                    "search",
+                    "--all",
+                    "--onlyvisible",
+                    "--pid",
+                    str(self.pid),
+                    "--name",
+                    title,
+                ],
                 capture_output=True,
                 text=True,
                 timeout=10,
