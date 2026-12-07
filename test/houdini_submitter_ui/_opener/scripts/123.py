@@ -171,7 +171,8 @@ def open_submitter():
         if sys.platform == "linux":
             from deadline_cloud_for_houdini.submitter import _ROP_SUBMITTER_DIALOGS
 
-            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            # Houdini executes startup scripts without defining __file__.
+            sys.path.insert(0, str(repo / "test/houdini_submitter_ui/_opener"))
             from qt_driver import QtDriver
 
             # Start before submit_callback: missing-input can immediately open
