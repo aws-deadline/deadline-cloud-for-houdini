@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import sys
 from pathlib import Path
@@ -12,8 +11,6 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 import yaml
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 from test.integ.pdg.scenes import (
     SCENES_FILE,
@@ -25,10 +22,6 @@ from test.integ.pdg.scenes import (
     load_scenes,
     prepare_scene_file,
 )
-
-# A scene file's content, and its SHA-256.
-_CONTENT: bytes = b"a saved Houdini scene"
-_CONTENT_SHA256: str = hashlib.sha256(_CONTENT).hexdigest()
 
 
 def _cook_entry(scene_id: str = "a_cook", **changes: Any) -> Dict[str, Any]:
@@ -54,7 +47,7 @@ def _refusal_entry(scene_id: str = "a_refusal", **changes: Any) -> Dict[str, Any
         "id": scene_id,
         "kind": "refusal",
         "set": "smoke",
-        "source": {"external": "refused.hip", "sha256": _CONTENT_SHA256},
+        "source": {"builder": "refused.py"},
         "max_minutes": 3,
         "expect": {"outcome": "refused", "refusals": [{"scenario": "rop_batch"}]},
     }
@@ -70,14 +63,12 @@ def _write_scenes(tmp_path: Path, entries: List[Dict[str, Any]], version: int = 
 
 
 def _scene(**changes: Any) -> TestScene:
-    """An external cook scene, with any field replaced."""
+    """A cook scene, with any field replaced."""
     fields: Dict[str, Any] = {
         "scene_id": "pyro",
         "kind": SceneKind.COOK,
         "scene_set": SceneSet.SMOKE,
-        "builder": None,
-        "external": "pyro.hip",
-        "sha256": _CONTENT_SHA256,
+        "builder": "pyro.py",
         "saved": True,
         "cook_node": None,
         "requires": (),
@@ -91,17 +82,10 @@ def _scene(**changes: Any) -> TestScene:
     return TestScene(**fields)
 
 
-def _prepare(scene: TestScene, scenes_dir: Optional[Path], into: Path) -> Optional[Path]:
-    """prepare_scene_file with a hython that is never started, for an external scene."""
-    return prepare_scene_file(
-        scene, hython=Path("no-hython"), env={}, scenes_dir=scenes_dir, into=into
-    )
-
-
 def test_the_checked_in_scenes_load() -> None:
     """scenes.yaml itself follows every rule, so a bad entry fails here, not in a farm run."""
     scenes: Tuple[TestScene, ...] = load_scenes(SCENES_FILE)
-    assert {"minimal_cook", "minimal_cook_host_requirements", "pyro_bonfire_small"} <= {
+    assert {"minimal_cook", "minimal_cook_host_requirements", "wedge_render_to_video_small"} <= {
         s.scene_id for s in scenes
     }
 
@@ -124,8 +108,6 @@ def test_an_entry_is_read_into_its_scene(tmp_path: Path) -> None:
         kind=SceneKind.COOK,
         scene_set=SceneSet.FULL,
         builder="a_cook.py",
-        external=None,
-        sha256=None,
         saved=True,
         cook_node="/obj/topnet1/render",
         requires=("linux workers",),
@@ -136,7 +118,7 @@ def test_an_entry_is_read_into_its_scene(tmp_path: Path) -> None:
         expected_host_requirements=host,
     )
     assert refusal_scene.kind is SceneKind.REFUSAL
-    assert refusal_scene.external == "refused.hip"
+    assert refusal_scene.builder == "refused.py"
     assert refusal_scene.expected_refusals == (ExpectedRefusal("rop_batch", "rop1"),)
 
 
@@ -181,22 +163,7 @@ def test_a_refusal_with_no_subject_matches_any_subject(tmp_path: Path) -> None:
             "a refusal scene must list expected refusals and no steps",
             id="refusal_with_steps",
         ),
-        pytest.param(
-            _cook_entry(source={"builder": "a.py", "external": "a.hip", "sha256": "0"}),
-            "exactly one of builder and external",
-            id="both_sources",
-        ),
-        pytest.param(_cook_entry(source={}), "exactly one of builder and external", id="no_source"),
-        pytest.param(
-            _cook_entry(source={"external": "a.hip"}),
-            "an external source must have a sha256",
-            id="external_without_sha256",
-        ),
-        pytest.param(
-            _cook_entry(source={"external": "a.hip", "sha256": "0", "saved": False}),
-            "only a builder source may have saved: false",
-            id="unsaved_external",
-        ),
+        pytest.param(_cook_entry(source={}), "missing field builder", id="no_builder"),
         pytest.param(_cook_entry(kind="render"), "'render' is not a valid SceneKind", id="kind"),
         pytest.param(_cook_entry(set="nightly"), "'nightly' is not a valid SceneSet", id="set"),
         pytest.param(
@@ -253,58 +220,17 @@ def test_a_file_of_another_version_is_refused(tmp_path: Path) -> None:
         load_scenes(_write_scenes(tmp_path, [_cook_entry()], version=2))
 
 
-def test_an_external_scene_is_copied_after_its_hash_matches(tmp_path: Path) -> None:
-    """The copy keeps the file's name, for scenes whose paths use $HIPNAME."""
-    # The pinned file in the scenes folder, and an empty folder to cook in.
-    scenes_dir: Path = tmp_path / "scenes"
-    scenes_dir.mkdir()
-    (scenes_dir / "pyro.hip").write_bytes(_CONTENT)
-    into: Path = tmp_path / "cook"
-    into.mkdir()
-
-    hip: Optional[Path] = _prepare(_scene(), scenes_dir, into)
-
-    assert hip == into / "pyro.hip"
-    assert hip.read_bytes() == _CONTENT
-
-
-@settings(max_examples=25)
-@given(content=st.binary(min_size=1, max_size=64))
-def test_any_change_to_an_external_scene_is_refused(tmp_path_factory: Any, content: bytes) -> None:
-    """For any file other than the pinned one, the test refuses to cook it."""
-    # The pinned content itself is the one file that must pass.
-    if content == _CONTENT:
-        return
-    folder: Path = tmp_path_factory.mktemp("scenes")
-    (folder / "pyro.hip").write_bytes(content)
-    with pytest.raises(ValueError, match="It is a different file"):
-        _prepare(_scene(), folder, folder)
-
-
-def test_an_external_scene_without_the_scenes_folder_names_the_variable(tmp_path: Path) -> None:
-    """With the farm set, a missing folder fails the test and says which variable to set."""
-    with pytest.raises(FileNotFoundError, match="Set PDG_TEST_SCENES_DIR"):
-        _prepare(_scene(), None, tmp_path)
-
-
-def test_a_missing_external_scene_names_the_file_and_the_variable(tmp_path: Path) -> None:
-    """A folder without the scene fails the test, naming the file it needs."""
-    with pytest.raises(FileNotFoundError) as raised:
-        _prepare(_scene(), tmp_path, tmp_path)
-    assert str(tmp_path / "pyro.hip") in str(raised.value)
-    assert "PDG_TEST_SCENES_DIR" in str(raised.value)
-
-
 def test_an_unsaved_scene_has_no_file(tmp_path: Path) -> None:
     """The cook builds an unsaved scene itself, so nothing is prepared and no hython runs."""
-    scene: TestScene = _scene(builder="unsaved.py", external=None, sha256=None, saved=False)
-    assert _prepare(scene, None, tmp_path) is None
+    scene: TestScene = _scene(builder="unsaved.py", saved=False)
+    hip: Optional[Path] = prepare_scene_file(scene, hython=Path("no-hython"), env={}, into=tmp_path)
+    assert hip is None
     assert list(tmp_path.iterdir()) == []
 
 
 def _builder_scene(builder: str) -> TestScene:
     """A builder scene."""
-    return _scene(scene_id="built", builder=builder, external=None, sha256=None)
+    return _scene(scene_id="built", builder=builder)
 
 
 def test_a_builder_scene_is_saved_by_its_builder(tmp_path: Path) -> None:
@@ -322,7 +248,6 @@ def test_a_builder_scene_is_saved_by_its_builder(tmp_path: Path) -> None:
         _builder_scene("writes.py"),
         hython=Path(sys.executable),
         env={**os.environ, "SCENE_TEXT": "built"},
-        scenes_dir=None,
         into=into,
         builders_dir=builders,
     )
@@ -348,7 +273,6 @@ def test_a_builder_that_fails_reports_its_output(tmp_path: Path) -> None:
                 _builder_scene(builder),
                 hython=Path(sys.executable),
                 env=dict(os.environ),
-                scenes_dir=None,
                 into=tmp_path,
                 builders_dir=builders,
             )

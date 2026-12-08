@@ -22,7 +22,6 @@ import pytest
 from .farm import FARM_ID_VARIABLE, QUEUE_ID_VARIABLE, FarmQueue, farm_queue_from_env
 from .farm import write_deadline_config
 from .hython_env import REPO_ROOT, find_hython, hython_env, installed_version, plugin_env_path
-from .scenes import SCENES_DIR_VARIABLE
 
 # Asks hython for its Houdini version and its Python's major.minor, which also needs a license.
 _VERSIONS_SCRIPT: str = (
@@ -113,13 +112,6 @@ def worker_wheels(pdg_plugin_env: Path, tmp_path_factory: pytest.TempPathFactory
         check=True,
     )
     return wheels
-
-
-@pytest.fixture(scope="session")
-def scenes_dir() -> Optional[Path]:
-    """The folder ``PDG_TEST_SCENES_DIR`` names, or None. A test of an external scene needs it."""
-    folder: str = os.environ.get(SCENES_DIR_VARIABLE, "")
-    return Path(folder).expanduser() if folder else None
 
 
 @pytest.fixture

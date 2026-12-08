@@ -50,8 +50,6 @@ def _scene(*expected: ExpectedRefusal) -> TestScene:
         kind=SceneKind.REFUSAL,
         scene_set=SceneSet.SMOKE,
         builder="rop_batch.py",
-        external=None,
-        sha256=None,
         saved=True,
         cook_node=None,
         requires=(),

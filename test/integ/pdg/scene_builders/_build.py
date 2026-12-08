@@ -12,7 +12,7 @@ saves the scene to the path it is given::
 from __future__ import annotations
 
 import sys
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 import hou  # type: ignore[import-not-found]
 
@@ -69,6 +69,66 @@ def set_menu(parm: hou.Parm, label: str) -> None:
     """
     value: str = parm.menuItems()[parm.menuLabels().index(label)]
     parm.set(int(value))
+
+
+def set_token(parm: hou.Parm, token: str) -> None:
+    """Set a menu parm to the entry whose token is ``token``, such as File Cache's "explicit"."""
+    parm.set(parm.menuItems().index(token))
+
+
+def add_file_cache(parent: hou.Node, name: str, source: hou.Node, file: str) -> hou.Node:
+    """A File Cache SOP named ``name`` that writes ``source`` to ``file`` and loads it back.
+
+    A ROP Fetch step that names the File Cache cooks its ROP, so ``file`` is the step's output.
+    """
+    cache: hou.Node = parent.createNode("filecache::2.0", name)
+    cache.setFirstInput(source)
+    cache.parm("loadfromdisk").set(1)
+    set_token(cache.parm("filemethod"), "explicit")
+    cache.parm("file").set(file)
+    return cache
+
+
+def add_caption_step(
+    topnet: hou.Node, name: str, upstream: hou.Node, output: str, text: str
+) -> hou.Node:
+    """A ROP Composite Output step that writes each upstream image with ``text`` over it.
+
+    The text is the step's own Overlay Text parm, so its work item attributes are filled in
+    per item. The node's COP network holds the image, as the step makes it, and the caption.
+    """
+    step: hou.Node = topnet.createNode("ropcomposite", name)
+    step.setFirstInput(upstream)
+    step.parm("copoutput").set(output)
+    group: hou.ParmTemplateGroup = step.parmTemplateGroup()
+    group.append(hou.StringParmTemplate("overlaytext", "Overlay Text", 1))
+    step.setParmTemplateGroup(group)
+    step.parm("overlaytext").set(text)
+
+    # The caption, drawn over the image PDG loads into pdg_result.
+    cops: hou.Node = step.node("c")
+    font: hou.Node = cops.createNode("font", "font1")
+    font.parm("text").setExpression('chs("../../overlaytext")', hou.exprLanguage.Hscript)
+    over: hou.Node = cops.createNode("over", "over1")
+    over.setInput(0, font)
+    over.setInput(1, cops.node("pdg_result"))
+    over.setDisplayFlag(True)
+    over.setRenderFlag(True)
+    return step
+
+
+def add_conda_packages(scheduler: hou.Node, channels: str, packages: Sequence[str]) -> None:
+    """Add Conda channels and packages to the scheduler's queue parameters, when it has them.
+
+    The node gets its queue parameters from the farm when it is made, so a scene built with
+    no farm configured has none, and has nothing to submit with either.
+    """
+    channels_parm: Optional[hou.Parm] = scheduler.parm("queue_env_do_not_use_CondaChannels")
+    packages_parm: Optional[hou.Parm] = scheduler.parm("queue_env_do_not_use_CondaPackages")
+    if channels_parm is None or packages_parm is None:
+        return
+    channels_parm.set(channels)
+    packages_parm.set(" ".join([packages_parm.evalAsString(), *packages]).strip())
 
 
 def save_scene(path: str) -> None:

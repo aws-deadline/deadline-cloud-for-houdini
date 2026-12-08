@@ -2,15 +2,12 @@
 
 """The PDG integ tests' scenes, each with the result a cook of it must give.
 
-``scenes.yaml`` lists them. A scene is either built by a script in ``scene_builders/``
-when the test runs, or is an external ``.hip`` file in the folder that
-``PDG_TEST_SCENES_DIR`` names, pinned by its SHA-256.
+``scenes.yaml`` lists them. Each scene is built by a script in ``scene_builders/`` when the
+test runs, so the repo holds no ``.hip`` files.
 """
 
 from __future__ import annotations
 
-import hashlib
-import shutil
 import subprocess
 from dataclasses import dataclass
 from enum import Enum
@@ -26,14 +23,8 @@ SCENES_FILE: Path = Path(__file__).parent / "scenes.yaml"
 #: The folder of scene builder scripts.
 SCENE_BUILDERS_DIR: Path = Path(__file__).parent / "scene_builders"
 
-#: The variable naming the folder that holds the external scenes.
-SCENES_DIR_VARIABLE: str = "PDG_TEST_SCENES_DIR"
-
 # The version of scenes.yaml's format that this module reads.
 _FORMAT_VERSION: int = 1
-
-# How much of a scene file is hashed at a time, so a large scene isn't read into memory.
-_HASH_CHUNK_BYTES: int = 1 << 20
 
 
 class SceneKind(Enum):
@@ -79,11 +70,9 @@ class TestScene:
     scene_id: str
     kind: SceneKind
     scene_set: SceneSet
-    #: Exactly one of ``builder`` and ``external`` is set.
-    builder: Optional[str]
-    external: Optional[str]
-    sha256: Optional[str]
-    #: False only for a builder scene that the cook builds itself and never saves.
+    #: The script in ``scene_builders/`` that builds the scene.
+    builder: str
+    #: False for a scene that the cook builds itself and never saves.
     saved: bool
     #: The node to cook, or None for the TOP network's display node.
     cook_node: Optional[str]
@@ -102,8 +91,7 @@ def load_scenes(path: Path) -> Tuple[TestScene, ...]:
     """Read scenes.yaml. Raises ValueError naming the scene and the rule it breaks.
 
     The rules: each ID is unique; a cook scene has steps and no refusals, and a refusal
-    scene the reverse; a source has exactly one of builder and external; an external
-    source has a SHA-256; and only a builder source may be unsaved.
+    scene the reverse; and every source names a builder.
     """
     document: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or document.get("version") != _FORMAT_VERSION:
@@ -145,62 +133,34 @@ def prepare_scene_file(
     *,
     hython: Path,
     env: Mapping[str, str],
-    scenes_dir: Optional[Path],
     into: Path,
     builders_dir: Path = SCENE_BUILDERS_DIR,
 ) -> Optional[Path]:
-    """Put the scene's .hip in the empty folder ``into``, and return its path.
+    """Build the scene's .hip in the empty folder ``into``, and return its path.
 
-    A builder scene: runs the builder in a hython subprocess, which saves the .hip.
-    An external scene: copies the file after checking its SHA-256. It raises
-    ``FileNotFoundError``, naming ``PDG_TEST_SCENES_DIR``, when the variable is unset or the
-    file is missing, and ``ValueError`` when the file's hash differs.
-    A scene with saved False: returns None, and cook_scene_in_hython.py runs the builder itself.
+    The builder runs in a hython subprocess, which saves the .hip, and a builder that fails
+    or saves nothing raises ``RuntimeError`` with its output. A scene with saved False
+    returns None, and cook_scene_in_hython.py runs the builder itself.
     """
     if not scene.saved:
         return None
 
-    # A built scene is saved under its ID by the builder, in hython with the plugin loaded.
-    if scene.builder is not None:
-        hip: Path = into / f"{scene.scene_id}.hip"
-        completed: subprocess.CompletedProcess[str] = subprocess.run(
-            [str(hython), str(builders_dir / scene.builder), str(hip)],
-            env=dict(env),
-            cwd=str(into),
-            capture_output=True,
-            text=True,
-            check=False,
+    # The scene is saved under its ID by the builder, in hython with the plugin loaded.
+    hip: Path = into / f"{scene.scene_id}.hip"
+    completed: subprocess.CompletedProcess[str] = subprocess.run(
+        [str(hython), str(builders_dir / scene.builder), str(hip)],
+        env=dict(env),
+        cwd=str(into),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0 or not hip.is_file():
+        raise RuntimeError(
+            f"Builder {scene.builder} did not save {hip} (exit {completed.returncode}):\n"
+            f"{completed.stdout}\n{completed.stderr}"
         )
-        if completed.returncode != 0 or not hip.is_file():
-            raise RuntimeError(
-                f"Builder {scene.builder} did not save {hip} (exit {completed.returncode}):\n"
-                f"{completed.stdout}\n{completed.stderr}"
-            )
-        return hip
-
-    # An external scene is used as it was downloaded, keeping its name for scenes that
-    # use $HIPNAME.
-    external: str = str(scene.external)
-    if scenes_dir is None:
-        raise FileNotFoundError(
-            f"Scene {scene.scene_id} is {external}, in the folder {SCENES_DIR_VARIABLE} names. "
-            f"Set {SCENES_DIR_VARIABLE}."
-        )
-    source: Path = scenes_dir / external
-    if not source.is_file():
-        raise FileNotFoundError(
-            f"Scene {scene.scene_id} needs {source}, which is missing. Save the scene in "
-            f"{SCENES_DIR_VARIABLE} under the name scenes.yaml gives it."
-        )
-    actual: str = _sha256(source)
-    if actual != scene.sha256:
-        raise ValueError(
-            f"Scene {scene.scene_id}: {source} has SHA-256 {actual}, but scenes.yaml pins "
-            f"{scene.sha256}. It is a different file."
-        )
-    hip_copy: Path = into / source.name
-    shutil.copyfile(source, hip_copy)
-    return hip_copy
+    return hip
 
 
 def _read_scene(entry: Any) -> TestScene:
@@ -214,9 +174,7 @@ def _read_scene(entry: Any) -> TestScene:
         scene_id=str(entry["id"]),
         kind=SceneKind(entry["kind"]),
         scene_set=SceneSet(entry["set"]),
-        builder=source.get("builder"),
-        external=source.get("external"),
-        sha256=source.get("sha256"),
+        builder=str(source["builder"]),
         saved=bool(source.get("saved", True)),
         cook_node=entry.get("cook_node"),
         requires=tuple(str(r) for r in entry.get("requires") or ()),
@@ -250,26 +208,9 @@ def _check_rules(scene: TestScene) -> None:
     if scene.kind is SceneKind.REFUSAL and (scene.expected_steps or not scene.expected_refusals):
         raise ValueError("a refusal scene must list expected refusals and no steps")
 
-    # Where the scene comes from.
-    if (scene.builder is None) == (scene.external is None):
-        raise ValueError("source must have exactly one of builder and external")
-    if scene.external is not None and not scene.sha256:
-        raise ValueError("an external source must have a sha256")
-    if not scene.saved and scene.builder is None:
-        raise ValueError("only a builder source may have saved: false")
-
 
 def _message(error: Exception) -> str:
     """An error's text, with a missing key named as a missing field."""
     if isinstance(error, KeyError):
         return f"missing field {error.args[0]}"
     return str(error)
-
-
-def _sha256(path: Path) -> str:
-    """The file's SHA-256, as lowercase hex."""
-    digest: Any = hashlib.sha256()
-    with path.open("rb") as scene_file:
-        for chunk in iter(lambda: scene_file.read(_HASH_CHUNK_BYTES), b""):
-            digest.update(chunk)
-    return str(digest.hexdigest())

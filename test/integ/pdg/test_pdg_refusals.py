@@ -28,7 +28,6 @@ def test_refused_scene_creates_no_job(
     farm_queue: FarmQueue,
     pdg_hython: Path,
     pdg_hython_env: Dict[str, str],
-    scenes_dir: Optional[Path],
     test_started_at: datetime,
     tmp_path: Path,
 ) -> None:
@@ -40,7 +39,7 @@ def test_refused_scene_creates_no_job(
     """
     # The scene's cook, in its own folder. A refused cook needs no worker wheels.
     hip: Optional[Path] = prepare_scene_file(
-        scene, hython=pdg_hython, env=pdg_hython_env, scenes_dir=scenes_dir, into=tmp_path
+        scene, hython=pdg_hython, env=pdg_hython_env, into=tmp_path
     )
     result: CookResult = run_cook(
         scene, hip, hython=pdg_hython, env=pdg_hython_env, wheels=None, folder=tmp_path

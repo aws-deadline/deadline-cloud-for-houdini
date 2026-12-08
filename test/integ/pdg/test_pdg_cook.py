@@ -28,7 +28,6 @@ def test_scene_cooks_end_to_end(
     pdg_hython: Path,
     pdg_hython_env: Dict[str, str],
     worker_wheels: Path,
-    scenes_dir: Optional[Path],
     tmp_path: Path,
 ) -> None:
     """The scene cooks as one job, and the cook, PDG and the farm agree on every task.
@@ -38,7 +37,7 @@ def test_scene_cooks_end_to_end(
     """
     # The scene's cook, in its own folder, so its debug directory is the only one there.
     hip: Optional[Path] = prepare_scene_file(
-        scene, hython=pdg_hython, env=pdg_hython_env, scenes_dir=scenes_dir, into=tmp_path
+        scene, hython=pdg_hython, env=pdg_hython_env, into=tmp_path
     )
     result: CookResult = run_cook(
         scene, hip, hython=pdg_hython, env=pdg_hython_env, wheels=worker_wheels, folder=tmp_path

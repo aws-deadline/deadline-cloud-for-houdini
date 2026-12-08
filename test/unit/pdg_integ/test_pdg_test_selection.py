@@ -26,7 +26,6 @@ _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 _SMOKE_COOK_SCENES: Set[str] = {
     "minimal_cook",
     "minimal_cook_host_requirements",
-    "pyro_bonfire_small",
 }
 _REFUSAL_SCENES: Set[str] = {
     "dynamic_node",
@@ -43,11 +42,15 @@ _REFUSAL_SCENES: Set[str] = {
     "cached_outputs",
     "unsaved_scene",
     "no_farm_work",
-    "city_builder",
-    "volume_advection",
+    "in_process_copies_and_second_scheduler",
+    "wedgeindex_in_mantra_path",
 }
 _SMOKE_SCENES: Set[str] = _SMOKE_COOK_SCENES | _REFUSAL_SCENES
-_ALL_SCENES: Set[str] = _SMOKE_SCENES | {"pyro_bonfire_large", "orca_guided_ocean"}
+_ALL_SCENES: Set[str] = _SMOKE_SCENES | {
+    "wedge_render_to_video_small",
+    "wedge_render_to_video_large",
+    "usd_render_large_job",
+}
 
 # The parametrized tests' node names, with the scene ID each one cooks.
 _SCENE_TEST: re.Pattern[str] = re.compile(
@@ -170,7 +173,7 @@ def test_the_wrapper_collects_only_the_smoke_set_by_default(tmp_path: Path) -> N
 
 
 def test_the_wrapper_collects_every_cook_scene_with_full(tmp_path: Path) -> None:
-    """--full adds the large scenes to the smoke set."""
+    """--full adds the full-set scenes to the smoke set."""
     assert _collected_by_wrapper(["--full"], tmp_path) == _ALL_SCENES
 
 
