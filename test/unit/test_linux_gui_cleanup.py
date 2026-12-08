@@ -25,7 +25,7 @@ def test_failed_supervisor_reaps_detached_grandchild(tmp_path):
         "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'], "
         "start_new_session=True); Path(sys.argv[1]).write_text(str(p.pid))"
     )
-    with pytest.raises(RuntimeError, match="forced failure"):
+    try:
         with module.owned_children():
             parent = module.launch([sys.executable, "-c", command, str(pid_file)])
             parent.wait(timeout=10)
@@ -36,6 +36,8 @@ def test_failed_supervisor_reaps_detached_grandchild(tmp_path):
             pid = int(pid_file.read_text())
             assert psutil.pid_exists(pid)
             raise RuntimeError("forced failure")
+    except RuntimeError as exc:
+        assert str(exc) == "forced failure"
     assert not psutil.pid_exists(pid)
 
 

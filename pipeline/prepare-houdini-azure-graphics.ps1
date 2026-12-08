@@ -1,9 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Artifacts,
-    # Image owners can use this preflight without allowing installation.
-    [switch]$ValidateOnly
+    [string]$Artifacts
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,9 +28,6 @@ $installed = $false
 $rebootRequested = $false
 try {
     if ($existingDrivers.Count -eq 0) {
-        if ($ValidateOnly) {
-            throw 'No NVIDIA driver is installed. Validation-only mode does not install software.'
-        }
         $installer = Join-Path $env:RUNNER_TEMP 'houdini-azure-grid-596.86.exe'
         for ($attempt = 1; $attempt -le 3; $attempt++) {
             try {
@@ -130,7 +125,6 @@ try {
         azure_vm_size = $vmSize
         os = $os | Select-Object Caption, Version, BuildNumber
         mode = $(if ($installed) { 'installed' } else { 'reused' })
-        validate_only = [bool]$ValidateOnly
         driver_version = '596.86'
         driver_signed = [bool]$gpuDrivers[0].IsSigned
         driver_model = 'WDDM'

@@ -25,16 +25,12 @@ if sys.platform == "linux":
         finally:
             children = psutil.Process().children(recursive=True)
             for child in reversed(children):
-                try:
+                with contextlib.suppress(psutil.NoSuchProcess):
                     child.terminate()
-                except psutil.NoSuchProcess:
-                    pass
             _, alive = psutil.wait_procs(children, timeout=5)
             for child in alive:
-                try:
+                with contextlib.suppress(psutil.NoSuchProcess):
                     child.kill()
-                except psutil.NoSuchProcess:
-                    pass
             _, alive = psutil.wait_procs(alive, timeout=5)
             if alive:
                 raise RuntimeError("Owned child processes survived cleanup.")
@@ -59,10 +55,8 @@ if sys.platform == "linux":
                 except ProcessLookupError:
                     return
                 time.sleep(0.1)
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.killpg(self.pgid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
             self.process.wait(timeout=10)
 
     def launch(command, **kwargs):

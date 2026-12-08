@@ -17,7 +17,7 @@ The [workflow](../.github/workflows/gui_linux.yml) uses the
 `aws-deadline_ubuntu-24.04_gpu-t4-4-core` runner. It validates an installed NVIDIA
 driver or installs the checksum-pinned Microsoft Azure T4 GRID package on a
 disposable NCasT4_v3 runner. It starts an owned Xorg/Openbox desktop and checks
-OpenGL and Vulkan before installing Houdini.
+OpenGL and Vulkan in that desktop before launching Houdini.
 
 The Houdini installer is downloaded through the existing private installer
 configuration, checked against its SHA256 checksum, and unpacked into the
