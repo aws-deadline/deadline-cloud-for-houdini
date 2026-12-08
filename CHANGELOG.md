@@ -1,3 +1,18 @@
+## 0.7.17 (2026-12-04)
+
+### Bug Fixes
+* pip installs of this package can now use deadline 0.61. That version fixes a `TypeError` in job submission with job attachments and in the `deadline job download-output`, `deadline job download-input` and `deadline manifest` commands. The error happened when a queue's job attachment settings had new fields from the service. (#451)
+## 0.7.16 (2026-12-01)
+
+### Features
+* The Job attachments tab has a new Excluded input paths box, and you can also set the DEADLINE_HOUDINI_EXCLUDED_INPUT_PATHS environment variable. Use either one to keep input paths the job doesn't need out of the upload. (#442)
+* Added a "Skip output folders, keep loaded caches" checkbox, off by default. Turn it on to leave the folders a job renders into out of its uploaded inputs. (#442)
+
+### Bug Fixes
+* Inputs under the scene's folder, written as $HIP/..., are uploaded again, so jobs no longer fail on the farm with missing files. Each auto-detected input is now attached as the path its own parm evaluates to, and relative expressions are evaluated on the correct node. (#442)
+* The Deadline Cloud panel now follows the ROP shown in the Parameters pane. Before this fix, after you selected another ROP or opened another scene, the panel kept showing the first ROP's settings, and Submit built the first ROP's job. (#443)
+* Path mapping now applies to SOP file parms that USD opens, such as the USD Import SOP. Before this fix, scenes submitted with paths from another machine (for example, Windows paths rendered on a Linux worker) failed to cook with "Invalid source" errors even when a path mapping rule covered the path. (#438)
+* The PDG scheduler's Farm menu no longer shows an error when a farm has no display name, which happens with farms you reach only through a queue or fleet membership. Those farms are now labeled with their farm ID. (#434)
 ## 0.7.15 (2026-11-19)
 
 ### Features
