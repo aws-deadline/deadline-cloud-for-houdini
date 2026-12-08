@@ -163,7 +163,7 @@ export PDG_INTEG_FARM_ID=farm-...
 export PDG_INTEG_QUEUE_ID=queue-...
 
 hatch run integ:test_pdg                  # the smoke set
-hatch run integ:test_pdg_full             # also the large scenes
+hatch run integ:test_pdg_full             # also the scenes scenes.yaml marks set: full
 hatch run integ:test_pdg -k minimal_cook  # one scene; other arguments go to pytest
 hatch run integ:test_pdg -k refused       # only the refusal tests, which make no job
 ```

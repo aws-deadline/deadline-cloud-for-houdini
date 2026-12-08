@@ -54,7 +54,7 @@ scenes:
   # These three scenes' limits come from one farm cook each.
   - id: wedge_render_to_video_small
     kind: cook
-    set: smoke
+    set: full
     source:
       builder: wedge_render_to_video_small.py
     requires: [imagemagick, hffmpeg]
