@@ -1102,7 +1102,7 @@ def _show_rop_submitter(dialog, node) -> None:
     """Keep the tool window alive without blocking Houdini-native safety prompts."""
     from qtpy.QtCore import Qt  # type: ignore
 
-    dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
     node_id = node.sessionId()
     _ROP_SUBMITTER_DIALOGS[node_id] = dialog
     node_deleted = False

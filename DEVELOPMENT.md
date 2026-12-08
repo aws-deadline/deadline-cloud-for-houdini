@@ -166,17 +166,18 @@ $ python scripts/run_integ_tests.py "{\"19.5.805\": \"C:\\Program Files\\Side Ef
 
 #### Submitter GUI Tests
 
-The xa11y suite launches real Houdini, drives the legacy ROP submitter dialog
+The GUI suite launches real Houdini, drives the legacy ROP submitter dialog
 against a local mock Deadline Cloud service, validates exported job bundles, and
 renders the bundles locally for image comparison. Eight cases cover default and
 edited exports, default and edited submissions, unsaved-scene cancellation and
 retry, missing-input validation, dialog reuse and node deletion, and background
 login completion with mocked authentication. They do not submit real AWS jobs.
 
-The suite currently requires Windows and Houdini FX 22.0.368. Houdini licensing,
-an unlocked interactive desktop, and a GPU with a working OpenGL driver must be
-configured before running the tests. The current Python Panel entry point and
-other Houdini versions are not covered.
+The suite supports Windows (xa11y) and Linux (in-process QtTest) with Houdini FX
+22.0.368. Houdini licensing and a GPU with a working OpenGL driver must be
+configured before running the tests. Windows requires an unlocked interactive
+desktop; Linux CI owns its X11 desktop. The current Python Panel entry point
+and other Houdini versions are not covered.
 
 ##### Test Structure
 
@@ -185,6 +186,8 @@ test/houdini_submitter_ui/
 ├── conftest.py                   # Houdini and mock Deadline fixtures
 ├── test_submitter_ui.py          # Bundle export and local render comparisons
 ├── test_submission_ui.py         # Mock submissions and validation dialogs
+├── test_linux_qt.py              # Same eight scenarios using QtTest on Linux
+├── _opener/qt_driver.py          # Bounded in-process Qt event driver
 ├── _opener/scripts/123.py        # Test-only scene and dialog setup
 └── _python/sitecustomize.py      # Test-only runtime dependency setup
 ```
@@ -215,6 +218,11 @@ captures, job bundles, mock request records, and local render logs for diagnosis
 The [Windows GUI workflow](.github/workflows/gui_windows.yml) runs this suite
 alongside the existing non-GUI integration tests. Its runner provisioning is
 separate from local test setup.
+
+For Linux setup, the license-free Qt harness checks, and CI artifacts, see
+[Linux GUI testing](pipeline/README-linux-gui.md). The
+[Linux GUI workflow](.github/workflows/gui_linux.yml) runs the same eight GUI
+scenarios and the complete local non-GUI baseline.
 
 #### CI Integration Tests (integ-ci environment)
 
