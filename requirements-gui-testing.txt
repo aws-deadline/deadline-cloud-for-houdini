@@ -1,0 +1,6 @@
+# Real GUI automation and local mock Deadline requests.
+# Match the client staged into Houdini for reproducible widget APIs.
+deadline == 0.60.12
+deadline-cloud-test-fixtures == 0.18.26
+xa11y == 0.15.4; sys_platform == "win32"
+pywin32 >= 307, < 311; sys_platform == "win32"

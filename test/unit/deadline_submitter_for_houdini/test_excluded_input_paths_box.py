@@ -419,6 +419,8 @@ def test_the_submit_dialog_gets_both_controls_with_the_dialog_top_fallback(monke
     from deadline.houdini_submitter.python.deadline_cloud_for_houdini import submitter
 
     dialog = mock.Mock()
+    show = mock.Mock()
+    monkeypatch.setattr(submitter, "_show_rop_submitter", show)
     dialogs = types.SimpleNamespace(SubmitJobToDeadlineDialog=mock.Mock(return_value=dialog))
     monkeypatch.setitem(
         sys.modules, "deadline.client.ui.dialogs.submit_job_to_deadline_dialog", dialogs
@@ -439,7 +441,8 @@ def test_the_submit_dialog_gets_both_controls_with_the_dialog_top_fallback(monke
     assert (added_to, added_for) == (dialog, node)
     fallback("widget")
     dialog.layout().insertWidget.assert_called_once_with(0, "widget")
-    dialog.exec_.assert_called_once_with()
+    show.assert_called_once_with(dialog, node)
+    dialog.exec_.assert_not_called()
 
 
 def test_the_rop_panel_gets_both_controls_with_the_grid_fallback(monkeypatch):

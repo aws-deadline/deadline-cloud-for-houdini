@@ -54,6 +54,7 @@ import hou
 
 _NONE_SELECTED_TEXT = "<none selected>"
 _REFRESHING_TEXT = "<refreshing>"
+_ROP_SUBMITTER_DIALOGS: dict[int, Any] = {}
 
 
 class RenderStrategy(Enum):
@@ -1097,8 +1098,42 @@ def _install_pre_submission_gate(dialog, node) -> None:
     dialog._deadline_guarded_submit = _guarded_submit  # type: ignore[attr-defined]
 
 
+def _show_rop_submitter(dialog, node) -> None:
+    """Keep the tool window alive without blocking Houdini-native safety prompts."""
+    from qtpy.QtCore import Qt  # type: ignore
+
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+    node_id = node.sessionId()
+    _ROP_SUBMITTER_DIALOGS[node_id] = dialog
+    node_deleted = False
+
+    def close_on_delete(**_kwargs) -> None:
+        nonlocal node_deleted
+        node_deleted = True
+        _ROP_SUBMITTER_DIALOGS.pop(node_id, None)
+        dialog.close()
+
+    def release_dialog(*_args) -> None:
+        if _ROP_SUBMITTER_DIALOGS.get(node_id) is dialog:
+            _ROP_SUBMITTER_DIALOGS.pop(node_id)
+        if not node_deleted:
+            node.removeEventCallback((hou.nodeEventType.BeingDeleted,), close_on_delete)
+
+    node.addEventCallback((hou.nodeEventType.BeingDeleted,), close_on_delete)
+    dialog.destroyed.connect(release_dialog)
+    dialog.show()
+
+
 def submit_callback(kwargs):
     node = kwargs["node"]
+
+    # Session IDs survive node renames and distinguish a replacement at the same path.
+    existing = _ROP_SUBMITTER_DIALOGS.get(node.sessionId())
+    if existing is not None:
+        existing.show()
+        existing.raise_()
+        existing.activateWindow()
+        return
 
     # Early guard: an inputless node cannot produce a job, so fail fast before opening the dialog.
     # _run_pre_submission_checks re-checks this at submission time to also cover the Python Panel
@@ -1177,7 +1212,8 @@ def submit_callback(kwargs):
         from .excluded_input_paths_box import add_auto_input_controls, add_to_dialog_top
 
         add_auto_input_controls(dialog, node, add_to_dialog_top(dialog))
-        dialog.exec_()
+        # Keep native Houdini safety prompts interactive while retaining the tool.
+        _show_rop_submitter(dialog, node)
     except Exception as exc:
         api.get_deadline_cloud_library_telemetry_client().record_error(
             event_details={"exception_scope": "caught", "error_operation": "submit_callback"},
