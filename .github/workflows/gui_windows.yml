@@ -54,6 +54,7 @@ jobs:
     concurrency:
       group: houdini-integration-tests
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       id-token: write

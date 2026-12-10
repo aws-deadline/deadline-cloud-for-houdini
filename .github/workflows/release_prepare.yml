@@ -91,8 +91,7 @@ jobs:
     with:
       source_sha: ${{ needs.ResolveRelease.outputs.source_sha }}
 
-  # Both platforms share the limited license pool. Queue Linux after Windows
-  # rather than putting two release jobs into the concurrency group's pending slot.
+  # Both platforms share the limited license pool. Run the release suites serially.
   GUILinux:
     needs: [ResolveRelease, GUIWindows]
     permissions:

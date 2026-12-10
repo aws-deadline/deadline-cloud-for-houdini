@@ -25,6 +25,9 @@ Merging the generated changelog PR starts `Release: Prepare`:
 
 GUI coverage remains the current Houdini 22.0.368 ROP suite. This change does not
 add macOS GUI coverage or expand the supported-version test matrix.
+Both GUI workflows share a concurrency group with `queue: max` and
+`cancel-in-progress: false`: one job consumes licenses at a time, and up to 100
+pending jobs can wait without a newer mainline run replacing a release job.
 
 ## Scheduled publication
 
