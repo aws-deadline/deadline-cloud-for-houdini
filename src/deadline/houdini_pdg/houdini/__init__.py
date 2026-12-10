@@ -1,3 +1,3 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
-"""Moved to ``deadline.houdini_pdg_submitter.houdini``. Each module here imports as the moved one."""
+# Backwards compatibility: 0.7.15 scenes and installs on workstations could import this old path.

@@ -1,10 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
-"""Moved to ``deadline.houdini_pdg_submitter.diagnostics``.
-
-Saved scenes, embedded scheduler HDAs and installed package files from 0.7.15 on import
-the old path, so it stays importable. The old name is the new module, not a copy.
-"""
+# Backwards compatibility: 0.7.15 scenes and installs on workstations could import this old path.
 
 import importlib
 import sys
