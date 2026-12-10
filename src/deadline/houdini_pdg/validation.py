@@ -72,6 +72,9 @@ class RefusalScenario(Enum):
     CACHED_OUTPUTS = "cached_outputs"
     #: Nothing in the cook runs on a worker, so the job would describe no steps.
     NO_FARM_WORK = "no_farm_work"
+    #: An FFmpeg Encode Video node asks Houdini's own ffmpeg for a video codec this
+    #: machine's Houdini doesn't have. PDG fails the item here, after its upstream tasks ran.
+    VIDEO_CODEC_UNAVAILABLE = "video_codec_unavailable"
 
 
 @dataclass(frozen=True)
@@ -1512,6 +1515,31 @@ def _check_unreachable_local_files(ctx: ValidationContext) -> Verdict:
     return Verdict(refusals=tuple(refusals.values()), advisories=advisories)
 
 
+def _check_video_codecs(ctx: ValidationContext) -> Verdict:
+    """Refuse an FFmpeg Encode Video node in this cook that asks Houdini's ffmpeg for a codec it lacks.
+
+    PDG prepares the video item here, once every upstream item has finished, and SideFX's
+    node then fails it. Without the refusal, the artist learns of it after the whole cook.
+    """
+    return Verdict(
+        refusals=tuple(
+            Refusal(
+                scenario=RefusalScenario.VIDEO_CODEC_UNAVAILABLE,
+                subject=node.name,
+                detail=f"The node encodes with Houdini's own ffmpeg and the video codec "
+                f"'{node.unavailable_video_codec}', which this machine's Houdini doesn't have. "
+                "PDG checks the codec here before it offers the work item, so the item would "
+                "fail after every task above it had run on the farm.",
+                remedy="Pick a codec from the node's Video Codec menu, which lists the ones "
+                "Houdini's ffmpeg has. To use another ffmpeg on the workers, set FFmpeg Binary "
+                "to System Path or Custom Path.",
+            )
+            for node in ctx.nodes
+            if node.unavailable_video_codec and node.in_cook_set is not False
+        )
+    )
+
+
 # Every check, with the scenario it reports. A new refusal is a new function and a
 # new row: no other check and no part of ``validate`` changes.
 _CHECKS: Tuple[Tuple[RefusalScenario, Callable[[ValidationContext], Verdict]], ...] = (
@@ -1531,4 +1559,5 @@ _CHECKS: Tuple[Tuple[RefusalScenario, Callable[[ValidationContext], Verdict]], .
     (RefusalScenario.RUNTIME_FILE_UNPRODUCED, _check_runtime_files),
     (RefusalScenario.CACHED_OUTPUTS, _check_cached_outputs),
     (RefusalScenario.LOCAL_FILE_UNREACHABLE, _check_unreachable_local_files),
+    (RefusalScenario.VIDEO_CODEC_UNAVAILABLE, _check_video_codecs),
 )

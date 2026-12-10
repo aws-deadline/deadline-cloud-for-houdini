@@ -113,6 +113,10 @@ class NodeInfo:
     #: Items the cook's graph read left out because PDG cooked them from cache,
     #: on a node in this cook. Their tasks never reach the farm, so validation refuses the step.
     cached_items: Tuple[RawItem, ...] = ()
+    #: The video codec an FFmpeg Encode Video node passes to Houdini's own ffmpeg when
+    #: this machine's Houdini can't encode it, or ``""``. PDG checks that codec here before
+    #: it offers the item, so the item would fail here after every upstream task finished.
+    unavailable_video_codec: str = ""
 
     @property
     def is_schedulable(self) -> bool:

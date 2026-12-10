@@ -552,6 +552,77 @@ def test_cache_mode_is_read_as_its_menu_label(parms: List[Any], expected: Option
     assert info.cache_mode == expected
 
 
+# The encoders Houdini 21.0's own ffmpeg has on Linux, as measured with hou.videoEncoders.
+_LINUX_HFFMPEG_ENCODERS: frozenset = frozenset(
+    {"libopenh264", "libkvazaar", "libvpx-vp9", "libsvtav1"}
+)
+
+
+def _video_node(**parms: Any) -> _PdgNode:
+    """An FFmpeg Encode Video step with these parm values, in a TOP network."""
+    node: _PdgNode = _PdgNode("video", command="ffmpeg")
+    _topnet(
+        _wire(
+            node,
+            "/obj/topnet1/video",
+            parms=[_Parm(name, value, kind="", template="") for name, value in parms.items()],
+            type_name="ffmpegencodevideo",
+        )
+    )
+    return node
+
+
+@pytest.mark.parametrize(
+    "parms, expected",
+    [
+        # Houdini FFmpeg with a codec it lacks: SideFX's node would fail the item here.
+        ({"ffmpegbinary": 3, "enablevideocodec": 1, "videocodec": "libx264"}, "libx264"),
+        # Houdini FFmpeg with a codec it has.
+        ({"ffmpegbinary": 3, "enablevideocodec": 1, "videocodec": "libopenh264"}, ""),
+        # Houdini FFmpeg with the codec left to ffmpeg's default.
+        ({"ffmpegbinary": 3, "enablevideocodec": 0, "videocodec": "libx264"}, ""),
+        # System Path, $PDG_FFMPEG and Custom Path, such as an ffmpeg from a conda package:
+        # the worker's ffmpeg decides, so the codec is not judged here.
+        ({"ffmpegbinary": 0, "enablevideocodec": 1, "videocodec": "libx264"}, ""),
+        ({"ffmpegbinary": 1, "enablevideocodec": 1, "videocodec": "libx264"}, ""),
+        ({"ffmpegbinary": 2, "enablevideocodec": 1, "videocodec": "libx264"}, ""),
+        # A custom command that runs Houdini's ffmpeg is checked from its -c:v flag.
+        (
+            {
+                "enablecustomcommand": 1,
+                "ffmpegcommand": '__PDG_HFS__/bin/hffmpeg -i "in.txt" -c:v libx264 "out.mp4"',
+            },
+            "libx264",
+        ),
+        # A custom command that runs another ffmpeg is not.
+        (
+            {
+                "enablecustomcommand": 1,
+                "ffmpegcommand": '/opt/conda/bin/ffmpeg -i "in.txt" -c:v libx264 "out.mp4"',
+            },
+            "",
+        ),
+    ],
+)
+def test_a_video_codec_is_unavailable_only_when_houdinis_ffmpeg_lacks_it(
+    parms: Dict[str, Any], expected: str
+) -> None:
+    """A codec is judged only where SideFX's FFmpeg Encode Video checks it: on Houdini's ffmpeg.
+
+    That check fails the item on the workstation. Another ffmpeg runs only on the worker,
+    whose codecs this machine can't see, so refusing it could block a job that would work.
+    """
+    (info,) = node_infos([_video_node(**parms)], {}, video_encoders=lambda: _LINUX_HFFMPEG_ENCODERS)
+    assert info.unavailable_video_codec == expected
+
+
+def test_a_video_codec_is_not_judged_without_the_encoder_list() -> None:
+    """With no way to list Houdini's encoders, as in a test or a broken session, nothing is judged."""
+    node: _PdgNode = _video_node(ffmpegbinary=3, enablevideocodec=1, videocodec="libx264")
+    (info,) = node_infos([node], {})
+    assert info.unavailable_video_codec == ""
+
+
 class _GenerateWhenParm:
     """The ``pdg_workitemgeneration`` menu parm, with its tokens out of label order as measured."""
 

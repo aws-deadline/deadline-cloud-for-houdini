@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shlex
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tuple
 
 from ..graph import DeclaredFile, NodeInfo, RawItem
@@ -52,6 +53,7 @@ def node_infos(
     cook_set: Optional[Iterable[str]] = None,
     *,
     only_items_in_cook: bool = False,
+    video_encoders: Optional[Callable[[], FrozenSet[str]]] = None,
 ) -> Tuple[NodeInfo, ...]:
     """Every TOP node, with its generated work items.
 
@@ -65,6 +67,9 @@ def node_infos(
     cook: cooking one work item cooks it and its upstream items, not their nodes.
     Items PDG took from cache are kept aside only on a node in the cook: one the
     cook set names, or one with items left. Outside a cook every item is kept.
+
+    ``video_encoders`` returns the video encoders this machine's Houdini ffmpeg has.
+    Without it, no node's video codec is judged.
     """
     # The PDG nodes by name. The first of two nodes with one name wins, and a
     # nameless or unreadable node is skipped.
@@ -136,6 +141,7 @@ def node_infos(
                 file_parms=() if job_script else _file_parm_texts(hom),
                 python_code=() if job_script else _python_code(hom),
                 cached_items=cached.get(name, ()),
+                unavailable_video_codec=_unavailable_video_codec(hom, video_encoders),
             )
         )
 
@@ -539,6 +545,59 @@ def _node_type_name(hom: Any) -> str:
         return str(hom.type().name() or "")
     except Exception:
         return ""
+
+
+# The FFmpeg Encode Video node, and how SideFX's ffmpeg.py names Houdini's own ffmpeg:
+# the FFmpeg Binary menu's Houdini FFmpeg entry, and the path a custom command starts with.
+_FFMPEG_ENCODE_VIDEO: str = "ffmpegencodevideo"
+_USE_HOUDINI_FFMPEG: int = 3
+_HOUDINI_FFMPEG: str = "__PDG_HFS__/bin/hffmpeg"
+_VIDEO_CODEC_FLAGS: Tuple[str, ...] = ("-c:v", "-codec:v", "-vcodec", "-codec")
+
+
+def _unavailable_video_codec(
+    hom: Any, video_encoders: Optional[Callable[[], FrozenSet[str]]]
+) -> str:
+    """The codec an FFmpeg Encode Video node gives Houdini's ffmpeg that this machine lacks, or ``""``.
+
+    SideFX's ``ffmpeg.py`` checks the codec only when the node runs Houdini's own ffmpeg,
+    and fails the item on this machine when Houdini's encoders don't list it. Any other
+    ffmpeg, such as one a conda package puts on the worker, is left to the worker.
+    """
+    if video_encoders is None or _node_type_name(hom) != _FFMPEG_ENCODE_VIDEO:
+        return ""
+    codec: str = _houdini_ffmpeg_codec(hom)
+    if not codec:
+        return ""
+    try:
+        available: FrozenSet[str] = video_encoders()
+    except Exception:
+        _logger.debug("Could not list Houdini's video encoders.", exc_info=True)
+        return ""
+    return "" if codec in available else codec
+
+
+def _houdini_ffmpeg_codec(hom: Any) -> str:
+    """The video codec the node passes to Houdini's own ffmpeg, or ``""`` for another ffmpeg or none."""
+    # A custom command is checked when it starts with Houdini's ffmpeg, as ffmpeg.py does.
+    if _call(_call(hom, "parm", "enablecustomcommand"), "eval"):
+        try:
+            words: List[str] = shlex.split(
+                str(_call(_call(hom, "parm", "ffmpegcommand"), "eval") or "")
+            )
+        except ValueError:
+            return ""
+        if not words or words[0] != _HOUDINI_FFMPEG:
+            return ""
+        for flag in _VIDEO_CODEC_FLAGS:
+            if flag in words[1:-1]:
+                return words[words.index(flag) + 1]
+        return ""
+    if _as_int(_call(_call(hom, "parm", "ffmpegbinary"), "eval"), -1) != _USE_HOUDINI_FFMPEG:
+        return ""
+    if not _call(_call(hom, "parm", "enablevideocodec"), "eval"):
+        return ""
+    return str(_call(_call(hom, "parm", "videocodec"), "eval") or "")
 
 
 def _expressions(hom: Any) -> Tuple[Tuple[str, str], ...]:
