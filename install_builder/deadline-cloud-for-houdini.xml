@@ -25,7 +25,7 @@
             <platforms>all</platforms>
             <distributionFileList>
                 <distributionDirectory allowWildcards="1">
-                    <origin>../src/deadline/houdini_pdg/houdini_plugin/*</origin>
+                    <origin>../src/deadline/houdini_pdg_submitter/houdini_plugin/*</origin>
                 </distributionDirectory>
             </distributionFileList>
         </folder>
@@ -37,6 +37,17 @@
             <distributionFileList>
                 <distributionDirectory allowWildcards="1">
                     <origin>../src/deadline/houdini_pdg/*</origin>
+                </distributionDirectory>
+            </distributionFileList>
+        </folder>
+        <folder>
+            <description>PDG Scheduler Submitter Python Package</description>
+            <destination>${houdini_installdir}/python/deadline/houdini_pdg_submitter</destination>
+            <name>houdinipdgsubmitterpython</name>
+            <platforms>all</platforms>
+            <distributionFileList>
+                <distributionDirectory allowWildcards="1">
+                    <origin>../src/deadline/houdini_pdg_submitter/*</origin>
                     <excludeFiles>*/houdini_plugin;*/houdini_plugin/*</excludeFiles>
                 </distributionDirectory>
             </distributionFileList>

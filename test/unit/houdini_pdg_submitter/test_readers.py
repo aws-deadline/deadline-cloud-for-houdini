@@ -20,7 +20,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from deadline.houdini_pdg.graph import DeclaredFile, GraphSnapshot, NodeInfo, RawItem, synthesize
-from deadline.houdini_pdg.houdini.readers import (
+from deadline.houdini_pdg_submitter.houdini.readers import (
     collect_scene_reads,
     describe_work_item,
     node_infos,

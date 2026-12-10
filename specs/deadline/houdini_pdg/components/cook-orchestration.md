@@ -440,9 +440,9 @@ In the table, "node error" means the scheduler node shows the error. You also se
 
 ## Where it lives
 
-- Scheduler and Cook: `src/deadline/houdini_pdg/cook.py`
+- Scheduler and Cook: `src/deadline/houdini_pdg_submitter/cook.py`
 - Farm job interface (port): `src/deadline/houdini_pdg/ports.py`
-- Farm job implementation: `src/deadline/houdini_pdg/farm_job.py`
+- Farm job implementation: `src/deadline/houdini_pdg_submitter/farm_job.py`
 
 PDG's onStartCook, onSchedule, onTick and onStopCook reach the scheduler calls through the scheduler node.
 

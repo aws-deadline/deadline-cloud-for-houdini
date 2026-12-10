@@ -345,7 +345,7 @@ class FakeNode:
 
     def cookWorkItems(self, **kwargs: Any) -> None:
         # A waiting Submit stop is taken and the cook refused, as the scheduler's onStartCook does.
-        from deadline.houdini_pdg.houdini.host import submit_stops
+        from deadline.houdini_pdg_submitter.houdini.host import submit_stops
 
         if submit_stops:
             self.stop_cooks.append(dict(submit_stops))

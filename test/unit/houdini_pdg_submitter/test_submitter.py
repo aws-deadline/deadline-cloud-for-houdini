@@ -42,7 +42,7 @@ from openjd.model import (
 import deadline.houdini_adaptor
 from deadline.client.config import config_file
 from deadline.client.job_bundle.submission import AssetReferences
-from deadline.houdini_pdg import submitter as submitter_module
+from deadline.houdini_pdg_submitter import submitter as submitter_module
 from deadline.houdini_pdg.errors import (
     CookSetupError,
     JobSubmissionError,
@@ -58,7 +58,7 @@ from deadline.houdini_pdg.graph import (
 )
 from deadline.houdini_pdg.ports import ItemOutcome, SceneFiles, WorkItemHandle
 from deadline.houdini_pdg.scene_reads import SceneReads
-from deadline.houdini_pdg.submitter import PdgSubmitter, PdgSubmitterSettings
+from deadline.houdini_pdg_submitter.submitter import PdgSubmitter, PdgSubmitterSettings
 from deadline.houdini_pdg.validation import Verdict
 
 WORKING_DIR: str = "/proj/pdgtemp"

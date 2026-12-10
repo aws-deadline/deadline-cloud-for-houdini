@@ -5,7 +5,7 @@ import functools
 
 def callback(kwargs):
     """Submit and the Farm and Queue menus are the scheduler's own. Every other button is the ROP's."""
-    from deadline.houdini_pdg.houdini.host import (
+    from deadline.houdini_pdg_submitter.houdini.host import (
         farm_and_queue_menus,
         move_queue_folders_above_submit,
         submit,
@@ -34,7 +34,7 @@ def callback(kwargs):
 
 def update_queue_parameters_callback(kwargs):
     """Lay the node out as its definition does, then run the ROP's farm, queue and queue parameter update."""
-    from deadline.houdini_pdg.houdini.host import (
+    from deadline.houdini_pdg_submitter.houdini.host import (
         farm_and_queue_menus,
         move_queue_folders_above_submit,
         rebuild_layout_from_definition,

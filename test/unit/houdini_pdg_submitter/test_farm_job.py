@@ -34,7 +34,7 @@ from typing_extensions import TypeAlias
 
 from deadline.client import api
 from deadline.houdini_pdg.errors import TaskMapIncompleteError, TaskSuspensionError
-from deadline.houdini_pdg.farm_job import DeadlineFarmJob
+from deadline.houdini_pdg_submitter.farm_job import DeadlineFarmJob
 from deadline.houdini_pdg.graph import GraphSnapshot, StepSpec, TaskKey, WorkItemSpec
 from deadline.houdini_pdg.ports import FarmJob, JobStatus, TaskOutcome, TaskStatus
 
@@ -740,7 +740,7 @@ def test_a_result_whose_ids_name_none_of_the_job_tasks_is_ignored_and_logged(
         for step, task in ids
     ]
     caplog.clear()
-    with caplog.at_level(logging.ERROR, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.ERROR, logger="deadline.houdini_pdg_submitter"):
         assert job.poll() == []
     assert caplog.text.count("is not one of this job's tasks") == len(ids)
 
@@ -841,7 +841,7 @@ def test_held_tasks_are_logged_when_the_count_changes(caplog: pytest.LogCaptureF
     # One held task, then a second in another step.
     job, _, _, _ = started()
     job.release(TaskKey("b", 0))
-    with caplog.at_level(logging.INFO, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.INFO, logger="deadline.houdini_pdg_submitter"):
         job.poll()
         job.poll()
         job.release(TaskKey("c", 0))
@@ -968,7 +968,7 @@ def test_a_failed_activation_call_is_retried_on_the_next_poll(
     fake.faults["BatchUpdateTask"] = _client_error("ThrottlingException", "BatchUpdateTask")
     for i in range(3):
         job.release(TaskKey("a", i))
-    with caplog.at_level(logging.INFO, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.INFO, logger="deadline.houdini_pdg_submitter"):
         # Nothing is logged as activated while the service refuses.
         job.poll()
         assert len(fake.ops("BatchUpdateTask")) == 1
@@ -1057,7 +1057,7 @@ def test_a_released_key_without_a_task_is_dropped_and_never_counted_as_activated
     # a minute later.
     job, fake, clock, _ = started([("a", 1, ())])
     job.release(TaskKey("a", 5))
-    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg_submitter"):
         # A poll with only the bad key must not fail either.
         job.poll()
         job.release(TaskKey("a", 6))
@@ -1475,7 +1475,7 @@ def test_a_released_task_is_activated_only_once_it_has_been_read(
     fake.faults["BatchGetTask"] = _client_error("ThrottlingException", "BatchGetTask")
     job.release(TaskKey("a", 0))
     job.release(TaskKey("a", 1))
-    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg_submitter"):
         job.poll()
         del fake.faults["BatchGetTask"]
         fake.malformed["BatchGetTask"] = {"tasks": []}
@@ -1487,7 +1487,7 @@ def test_a_released_task_is_activated_only_once_it_has_been_read(
     del fake.malformed["BatchGetTask"]
     fake.lost = {task_id_of("a", 0)}
     caplog.clear()
-    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg_submitter"):
         job.poll()
     assert fake.accepted == [task_id_of("a", 1)]
     assert caplog.messages == [
@@ -1964,7 +1964,7 @@ def test_a_task_whose_read_before_activation_fails_is_activated_once_a_later_rea
     job.release(TaskKey("b", 0))
     job.release(TaskKey("b", 1))
     job.poll()
-    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg_submitter"):
         _release_b_after_a(job, fake, clock)
         fake.faults["BatchGetTask"] = _client_error("ThrottlingException", "BatchGetTask")
         job.poll()
@@ -2321,7 +2321,7 @@ def test_a_task_the_reconcile_cannot_read_does_not_stop_the_others(
         fake.tasks[task_id_of("a", i)]["published"] = None
     fake.lost = {task_id_of("a", 0)}
     clock.advance(61)
-    with caplog.at_level(logging.DEBUG, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.DEBUG, logger="deadline.houdini_pdg_submitter"):
         outcomes: List[TaskOutcome] = job.poll()
     assert statuses_of(outcomes) == [("a", 1, TaskStatus.SUCCEEDED)]
     assert (
@@ -2668,7 +2668,7 @@ def test_a_task_no_fleet_can_run_waits_and_is_logged_once(caplog: pytest.LogCapt
     seen: List[TaskOutcome] = []
     for _ in range(3):
         clock.advance(61)
-        with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg.farm_job"):
+        with caplog.at_level(logging.WARNING, logger="deadline.houdini_pdg_submitter.farm_job"):
             seen.extend(job.poll())
     assert seen == []
     warnings: List[str] = [

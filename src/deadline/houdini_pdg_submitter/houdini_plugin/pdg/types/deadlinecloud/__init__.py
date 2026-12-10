@@ -30,32 +30,41 @@ from deadline.client import api as deadline_api
 from deadline.client import config as deadline_config
 from pdg.scheduler import PyScheduler  # type: ignore[import-not-found]
 
-from deadline.houdini_pdg.cook import CookServices, PdgScheduler, ScheduleResult, SystemClock
-from deadline.houdini_pdg.diagnostics import CookJournal
+from deadline.houdini_pdg_submitter.cook import (
+    CookServices,
+    PdgScheduler,
+    ScheduleResult,
+    SystemClock,
+)
+from deadline.houdini_pdg_submitter.diagnostics import CookJournal
 from deadline.houdini_pdg.errors import (
     CookSetupError,
     GraphRefusedError,
     artist_message,
     format_advisories,
 )
-from deadline.houdini_pdg.farm_job import DeadlineFarmJob
-from deadline.houdini_pdg.houdini.host import (
+from deadline.houdini_pdg_submitter.farm_job import DeadlineFarmJob
+from deadline.houdini_pdg_submitter.houdini.host import (
     HoudiniPdgHost,
     cook_set_names,
     run_pre_cook_checks,
     show_error_popup,
     submit_stops,
 )
-from deadline.houdini_pdg.houdini.readers import declared_files
-from deadline.houdini_pdg.houdini.settings import SchedulerSettings
+from deadline.houdini_pdg_submitter.houdini.readers import declared_files
+from deadline.houdini_pdg_submitter.houdini.settings import SchedulerSettings
 from deadline.houdini_pdg.ports import Clock, WorkItemHandle
-from deadline.houdini_pdg.submitter import PdgSubmitter, farm_problem, get_workstation_setting
+from deadline.houdini_pdg_submitter.submitter import (
+    PdgSubmitter,
+    farm_problem,
+    get_workstation_setting,
+)
 from deadline.houdini_pdg.task_storage import S3TaskStorage
 from deadline.houdini_pdg.validation import Verdict
 
 # PDG imports this module as pdg.types.deadlinecloud, so a name from __name__ would sit outside
 # the package's logger, and setting that logger's level wouldn't reach these lines.
-_logger: logging.Logger = logging.getLogger("deadline.houdini_pdg.registration")
+_logger: logging.Logger = logging.getLogger("deadline.houdini_pdg_submitter.registration")
 
 _SCHEDULE_RESULTS: Dict[ScheduleResult, Any] = {
     ScheduleResult.SUCCEEDED: pdg.scheduleResult.Succeeded,
@@ -321,7 +330,7 @@ def _connect(
             host=host,
             working_dir=settings.working_dir,
             output_directories=settings.output_directories,
-            log=logging.getLogger("deadline.houdini_pdg.submitter").info,
+            log=logging.getLogger("deadline.houdini_pdg_submitter.submitter").info,
             # The queue was read once, here, so the submitter does not read it again.
             job_attachments=lambda _farm, _queue: (bucket, root_prefix),
             cook_id=cook_id,

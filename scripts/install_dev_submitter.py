@@ -236,7 +236,7 @@ def install_submitter_package(
     # Add the PDG scheduler's registration module and HDA to hpath, as an install does.
     submitter_package["hpath"] = [
         SUBMITTER_PACKAGE_TEMPLATE["hpath"],
-        str(get_git_root() / "src" / "deadline" / "houdini_pdg" / "houdini_plugin"),
+        str(get_git_root() / "src" / "deadline" / "houdini_pdg_submitter" / "houdini_plugin"),
     ]
 
     user_prefs_path = _get_houdini_user_prefs_path(major_minor)

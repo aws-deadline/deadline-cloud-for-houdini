@@ -24,8 +24,8 @@ from .houdini_fakes import (
     install_hou,
 )
 
-from deadline.houdini_pdg.houdini import host
-from deadline.houdini_pdg.houdini.host import submit
+from deadline.houdini_pdg_submitter.houdini import host
+from deadline.houdini_pdg_submitter.houdini.host import submit
 
 
 @pytest.fixture

@@ -1,3 +1,3 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
-"""The Houdini side: readers of PDG objects, the node's settings, and the ``PdgHost`` adapter."""
+# Backwards compatibility: 0.7.15 scenes and installs on workstations could import this old path.

@@ -85,7 +85,7 @@
                 type    string
                 default { "" }
                 menu {
-                    [ "from deadline.houdini_pdg.houdini.host import farm_and_queue_menus" ]
+                    [ "from deadline.houdini_pdg_submitter.houdini.host import farm_and_queue_menus" ]
                     [ "return farm_and_queue_menus.list_menu_items('farm', kwargs['parm'].evalAsString())" ]
                     language python
                 }
@@ -99,7 +99,7 @@
                 type    string
                 default { "" }
                 menu {
-                    [ "from deadline.houdini_pdg.houdini.host import farm_and_queue_menus" ]
+                    [ "from deadline.houdini_pdg_submitter.houdini.host import farm_and_queue_menus" ]
                     [ "return farm_and_queue_menus.list_menu_items('queue', kwargs['parm'].evalAsString())" ]
                     language python
                 }

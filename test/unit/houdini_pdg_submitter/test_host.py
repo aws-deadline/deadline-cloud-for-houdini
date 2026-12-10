@@ -33,8 +33,8 @@ from .houdini_fakes import (
 
 from deadline.houdini_pdg.errors import CookSetupError, PayloadTransferError
 from deadline.houdini_pdg.graph import NodeInfo
-from deadline.houdini_pdg.houdini import host as host_module
-from deadline.houdini_pdg.houdini.host import (
+from deadline.houdini_pdg_submitter.houdini import host as host_module
+from deadline.houdini_pdg_submitter.houdini.host import (
     HoudiniPdgHost,
     cook_set_names,
     prompt_to_save,
@@ -42,7 +42,7 @@ from deadline.houdini_pdg.houdini.host import (
     read_scheduler_settings,
     run_pre_cook_checks,
 )
-from deadline.houdini_pdg.houdini.settings import SchedulerSettings
+from deadline.houdini_pdg_submitter.houdini.settings import SchedulerSettings
 from deadline.houdini_pdg.ports import (
     ItemOutcome,
     ItemState,
@@ -485,7 +485,7 @@ def test_work_item_expressions_and_relative_paths_are_not_globbed(
     _reference(sop, "real", "$HIP/frame.$F4.exr", scene)
     host: HoudiniPdgHost = HoudiniPdgHost(network.scheduler())
 
-    with caplog.at_level(logging.INFO, logger="deadline.houdini_pdg"):
+    with caplog.at_level(logging.INFO, logger="deadline.houdini_pdg_submitter"):
         files: SceneFiles = host.scene_files()
 
     assert files.assets == (os.path.join(folder, "frame.0001.exr"),)

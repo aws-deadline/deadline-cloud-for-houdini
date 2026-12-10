@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Sequence
 RESULT_VERSION: int = 1
 
 # The logger every refusal line goes through, from the scheduler and from the cook.
-_PACKAGE_LOGGER: str = "deadline.houdini_pdg"
+_PACKAGE_LOGGER: str = "deadline.houdini_pdg_submitter"
 
 # The format of a refusal line. Its arguments are the subject, scenario, detail and remedy.
 _REFUSAL_LINE: str = "Refused, %s (%s): %s %s"
