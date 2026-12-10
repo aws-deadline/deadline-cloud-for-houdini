@@ -45,7 +45,7 @@ def build() -> hou.Node:
     bake.setFirstInput(variants)
     bake.parm("soppath").set(product.path())
     bake.parm("sopoutput").set("$HIP/bake/product_`@wedgeindex`.bgeo.sc")
-    set_menu(bake.parm("pdg_cachemode"), "Read Files")
+    set_menu(bake.parm("pdg_cachemode"), "Automatic")
 
     # The front and side views. The side render runs on the workstation's own scheduler:
     # the multiple_schedulers refusal.

@@ -1469,14 +1469,14 @@ def test_a_node_set_to_write_files_is_not_refused_for_existing_outputs() -> None
     assert not _subjects(verdict, RefusalScenario.CACHED_OUTPUTS)
 
 
-@pytest.mark.parametrize("cache_mode", [None, "Automatic", "Read Files"])
+@pytest.mark.parametrize("cache_mode", [None, "Automatic"])
 def test_files_on_disk_are_described_as_pdg_takes_them_from_cache(
     cache_mode: Optional[str],
 ) -> None:
     """The message says what PDG does with an item whose outputs exist, as measured in Houdini.
 
-    With Automatic or Read Files, PDG marks the item cooked from cache and never offers it
-    to this scheduler. Nothing waits on the item forever.
+    With Automatic, PDG marks the item cooked from cache and never offers it to this
+    scheduler. Nothing waits on the item forever.
     """
     # One item whose output exists, in each mode that reads results from disk.
     nodes: List[NodeInfo] = _with_outputs(
@@ -1486,7 +1486,7 @@ def test_files_on_disk_are_described_as_pdg_takes_them_from_cache(
         _ctx(nodes, working_dir=WORKING_DIR, env={}, exists=lambda path: True)
     )
     (refusal,) = [r for r in verdict.refusals if r.scenario is RefusalScenario.CACHED_OUTPUTS]
-    assert "Automatic or Read Files" in refusal.detail
+    assert "With Cache Mode Automatic," in refusal.detail
     assert "never offers it to this scheduler" in refusal.detail
     assert "forever" not in refusal.detail
 
@@ -1513,6 +1513,55 @@ def test_a_video_node_outside_the_cook_is_not_refused_for_its_codec() -> None:
         _node("video", ["render"], in_cook_set=False, unavailable_video_codec="libx264"),
     ]
     assert not _subjects(validate(_ctx(nodes)), RefusalScenario.VIDEO_CODEC_UNAVAILABLE)
+
+
+@pytest.mark.parametrize("on_disk", [True, False])
+def test_a_step_set_to_read_files_is_refused_once_whether_or_not_its_files_exist(
+    on_disk: bool,
+) -> None:
+    """Read Files never cooks, so the step can't run on the farm with or without its files.
+
+    Measured in Houdini 21.0 on 2026-12-07: with its files, the items end CookedCache; without
+    them, CookedFail, and the node reaches validation with no items. In neither case is an
+    item offered to the scheduler. The step gets one refusal that names Read Files, also
+    when PDG has already cooked an item from cache.
+    """
+    cached: RawItem = _item("cache_2", 2, cached=True)
+    nodes: List[NodeInfo] = _with_outputs(
+        [
+            _node(
+                "cache",
+                count=2 if on_disk else 0,
+                cache_mode="Read Files",
+                cached_items=(cached,) if on_disk else (),
+            ),
+            _node("render", ["cache"]),
+        ],
+        "__PDG_DIR__/geo",
+    )
+    verdict: Verdict = validate(
+        _ctx(
+            nodes,
+            working_dir=WORKING_DIR,
+            env={},
+            # Only the Read Files step's results exist, so render is not refused.
+            exists=lambda path: on_disk and f"{os.sep}cache{os.sep}" in path,
+        )
+    )
+    (refusal,) = [r for r in verdict.refusals if r.scenario is RefusalScenario.CACHED_OUTPUTS]
+    assert refusal.subject == "cache"
+    assert "Cache Mode is Read Files" in refusal.detail
+    assert "Write Files or Automatic" in refusal.remedy
+
+
+def test_a_step_set_to_read_files_outside_the_cook_is_not_refused() -> None:
+    """A step this cook doesn't run is not this cook's to judge, whatever its Cache Mode."""
+    nodes: List[NodeInfo] = [
+        _node("cache", cache_mode="Read Files", in_cook_set=False),
+        _node("render", ["cache"], in_cook_set=True),
+    ]
+    verdict: Verdict = validate(_ctx(nodes, working_dir=WORKING_DIR, env={}))
+    assert not _subjects(verdict, RefusalScenario.CACHED_OUTPUTS)
 
 
 def test_cached_output_returns_an_empty_string_when_nothing_is_on_disk() -> None:

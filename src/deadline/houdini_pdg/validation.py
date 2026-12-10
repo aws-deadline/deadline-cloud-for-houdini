@@ -1053,6 +1053,10 @@ def _check_schedulers(ctx: ValidationContext) -> Verdict:
 #: exist, so a node set to it is never cached and is skipped by the check.
 _WRITE_FILES: str = "Write Files"
 
+#: The Cache Mode menu label that only reads existing results and never cooks,
+#: so a step set to it can never run on the farm.
+_READ_FILES: str = "Read Files"
+
 
 def _cached_output(item: WorkItemSpec, ctx: ValidationContext) -> str:
     """The item's first declared output already on disk, which PDG would treat as cooked from cache, or ``""``."""
@@ -1074,20 +1078,28 @@ def _cached_output(item: WorkItemSpec, ctx: ValidationContext) -> str:
 
 
 def _check_cached_outputs(ctx: ValidationContext) -> Verdict:
-    """Refuse a step in this cook with an item whose declared outputs already exist here, or that PDG cooked from cache.
+    """Refuse a step in this cook set to Read Files, or with an item whose declared outputs already exist here, or that PDG cooked from cache.
 
-    With Cache Mode Automatic or Read Files, PDG cooks such an item from cache and
-    never offers it to this scheduler, so its task never runs on the farm. A node
-    set to Write Files, or a path that still holds a token or a variable, is
-    skipped for the files on disk.
+    PDG never offers an item it reads from cache to this scheduler, so its task never
+    runs on the farm. A node set to Read Files never cooks, so it is refused even with
+    no files on disk. A node set to Write Files, or a path that still holds a token or
+    a variable, is skipped for the files on disk.
     """
-    refusals: List[Refusal] = []
+    # A Read Files step is judged from its node, not the snapshot: with no results on
+    # disk, PDG fails its items here, so they never reach the snapshot's steps.
+    reads_only: List[str] = [
+        n.name
+        for n in ctx.nodes
+        if n.cache_mode == _READ_FILES and n.is_schedulable and n.in_cook_set is not False
+    ]
+    refusals: List[Refusal] = [_read_files_refusal(name) for name in reads_only]
+
     # Write Files ignores existing results, so a node set to it is never cached,
     # and a step outside this cook is not this cook's to judge.
     writes_always: Set[str] = {n.name for n in ctx.nodes if n.cache_mode == _WRITE_FILES}
     outside: Set[str] = {n.name for n in ctx.nodes if n.in_cook_set is False}
     for step in ctx.snapshot.steps:
-        if step.name in writes_always or step.name in outside:
+        if step.name in writes_always or step.name in outside or step.name in reads_only:
             continue
         # Each item with a result on disk is one PDG would skip, so the step is
         # refused when any item does, and the first such file is the example.
@@ -1102,16 +1114,28 @@ def _check_cached_outputs(ctx: ValidationContext) -> Verdict:
                 subject=step.name,
                 detail=f"{len(present_files)} of this step's {step.task_count} work item(s) declare "
                 f"outputs that already exist, for example '{present_files[0]}'. With Cache "
-                "Mode Automatic or Read Files, PDG cooks such an item from cache and never "
+                "Mode Automatic, PDG cooks such an item from cache and never "
                 "offers it to this scheduler, so its task would not run on the farm.",
                 remedy=_CACHED_OUTPUTS_REMEDY,
             )
         )
-    # A step refused for its files is named once.
+    # A step already refused is named once.
     refused: Set[str] = {refusal.subject for refusal in refusals}
     from_cache: Tuple[Refusal, ...] = check_cooked_from_cache(ctx).refusals
     return Verdict(
         refusals=tuple(refusals) + tuple(r for r in from_cache if r.subject not in refused)
+    )
+
+
+def _read_files_refusal(step: str) -> Refusal:
+    """The refusal of a step whose Cache Mode is Read Files."""
+    return Refusal(
+        scenario=RefusalScenario.CACHED_OUTPUTS,
+        subject=step,
+        detail="This step's Cache Mode is Read Files, so PDG only reads existing results "
+        "and never offers its work items to this scheduler. Its tasks would not run on "
+        "the farm: PDG would use files on this machine, or fail here if there are none.",
+        remedy="Set the node's Cache Mode (pdg_cachemode) to Write Files or Automatic.",
     )
 
 

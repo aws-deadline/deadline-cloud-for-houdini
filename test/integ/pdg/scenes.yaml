@@ -248,6 +248,17 @@ scenes:
       refusals:
         - {scenario: cached_outputs, subject_contains: write_cached}
 
+  - id: read_files_step
+    kind: refusal
+    set: smoke
+    source:
+      builder: read_files_step.py
+    max_minutes: 1                      # the same scene shape as cached_outputs
+    expect:
+      outcome: refused
+      refusals:
+        - {scenario: cached_outputs, subject_contains: read_only}
+
   - id: unsaved_scene
     kind: refusal
     set: smoke
