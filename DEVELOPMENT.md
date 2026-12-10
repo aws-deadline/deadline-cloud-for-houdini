@@ -249,3 +249,8 @@ To run the tests:
 ```bash
 hatch run test-installer
 ```
+
+## Release automation
+
+See [the release workflow guide](docs/release-workflow.md) for weekly bumps,
+release-tag GUI gates, scheduled Conda readiness checks, and recovery.

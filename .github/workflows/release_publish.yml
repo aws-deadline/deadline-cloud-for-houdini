@@ -1,149 +1,152 @@
 name: "Release: Publish"
-run-name: "Release: ${{ github.event.head_commit.message || inputs.tag }}"
+run-name: "Release: Publish ${{ inputs.tag || 'next pending release' }}"
 
 on:
-  push:
-    branches:
-      - mainline
-    paths:
-      - CHANGELOG.md
+  schedule:
+    # Check at 00:17, 06:17, 12:17, and 18:17 UTC, matching the other DCCs.
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       tag:
-        required: true
+        description: Specific pending release tag to check
+        required: false
         type: string
-        description: Specify a tag to re-run a release.
 
+# Separate from Bump/Prepare: scheduled checks must not replace a queued Prepare.
 concurrency:
-  group: release
+  group: release-public
 
 permissions:
   contents: read
 
 jobs:
-  TagRelease:
+  CheckConda:
+    if: >-
+      github.repository == 'aws-deadline/deadline-cloud-for-houdini' &&
+      github.ref == 'refs/heads/mainline'
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.readiness.outputs.ready }}
+      tag: ${{ steps.readiness.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check exact Conda package version
+        id: readiness
+        uses: aws-deadline/.github/.github/actions/check-release-readiness@mainline
+        with:
+          github-token: ${{ github.token }}
+          requested-tag: ${{ inputs.tag }}
+          package-name: houdini-openjd
+          required-platforms: linux-64
+          # Allow four weeks for the separately reviewed Conda recipe CR and
+          # promotion. Missing packages remain pending; the deadline fails visibly.
+          timeout-days: 28
+
+  VerifyPrepared:
+    needs: CheckConda
+    if: needs.CheckConda.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require successful preparation of the same tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.CheckConda.outputs.tag }}
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          # Include all pages: a long Conda promotion must not age valid evidence
+          # out of a fixed-size window. Only this canonical mainline workflow counts.
+          runs=$(gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/release_prepare.yml/runs?branch=mainline&status=success&per_page=100")
+          url=$(jq -er --arg commit "$commit" --arg title "Release: Prepare $TAG" \
+            --arg repo "$GITHUB_REPOSITORY" '
+              [.[] | .workflow_runs[] | select(
+                .conclusion == "success" and .head_branch == "mainline" and
+                .head_repository.full_name == $repo and
+                ((.event == "push" and .head_sha == $commit) or
+                 (.event == "workflow_dispatch" and .display_title == $title))
+              )] | first | .html_url // empty' <<< "$runs") || {
+            echo "::error::No successful Release: Prepare for $TAG ($commit). Run preparation for this tag before publishing."
+            exit 1
+          }
+          echo "Release $TAG preparation: $url" >> "$GITHUB_STEP_SUMMARY"
+
+  ValidateRelease:
+    needs: [CheckConda, VerifyPrepared]
     uses: aws-deadline/.github/.github/workflows/reusable_tag_release.yml@mainline
     secrets: inherit
     with:
-      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
+      tag: ${{ needs.CheckConda.outputs.tag }}
 
-  UnitTests:
-    needs: [TagRelease]
-    name: Unit Tests
-    uses: ./.github/workflows/code_quality.yml
-    with:
-      tag: ${{ needs.TagRelease.outputs.tag }}
-
-  IntegrationTests:
-    needs: [TagRelease, UnitTests]
-    name: ${{ matrix.name}} Integration Tests
-    permissions:
-      id-token: write
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: linux
-            name: Linux
-          - os: windows
-            name: Windows
-          - os: macos
-            name: MacOS
-    uses: aws-deadline/.github/.github/workflows/reusable_integration_test.yml@mainline
-    secrets: inherit
-    with:
-      repository: ${{ github.event.repository.name }}
-      tag: ${{ needs.TagRelease.outputs.tag }}
-      os: ${{ matrix.os }}
-
+  # Release consumes build-artifact from this run, so build it during publication.
   PreRelease:
-      needs: [TagRelease, UnitTests, IntegrationTests]
-      uses: aws-deadline/.github/.github/workflows/reusable_prerelease.yml@mainline
-      permissions:
-        id-token: write
-        contents: write
-      secrets: inherit
-      with:
-          tag: ${{ needs.TagRelease.outputs.tag }}
-
-  BuildInstaller:
-    needs: [TagRelease, PreRelease]
-    uses: aws-deadline/.github/.github/workflows/reusable_build_installers.yml@mainline
-    secrets: inherit
+    needs: ValidateRelease
+    uses: aws-deadline/.github/.github/workflows/reusable_prerelease.yml@mainline
     permissions:
       id-token: write
-      contents: read
+      contents: write
+    secrets: inherit
     with:
-      ref_type: tags
-      ref: ${{ needs.TagRelease.outputs.tag }}
-      oses: "['Linux', 'Windows', 'MacOS']"
-      environment: release
-      project_name: ${{ github.event.repository.name }}
-
-  Publish:
-      needs: [TagRelease, BuildInstaller]
-      uses: aws-deadline/.github/.github/workflows/reusable_publish_python.yml@mainline
-      permissions:
-        id-token: write
-      secrets: inherit
-      with:
-          tag: ${{ needs.TagRelease.outputs.tag }}
-
-  IsCondaReady:
-    needs: Publish
-    runs-on: ubuntu-latest
-    environment: release-gate
-    name: “Is the Conda Package available in all ProdWaves and have you ran any required manual tests?”
-    steps:
-      - run: |
-         :
+      tag: ${{ needs.ValidateRelease.outputs.tag }}
 
   ReleaseInstaller:
-    needs: [TagRelease, IsCondaReady]
+    needs: [ValidateRelease, PreRelease]
     uses: aws-deadline/.github/.github/workflows/reusable_release_installers.yml@mainline
     secrets: inherit
     permissions:
       id-token: write
       contents: read
     with:
-      tag: ${{ needs.TagRelease.outputs.tag }}
+      tag: ${{ needs.ValidateRelease.outputs.tag }}
       oses: "['Linux', 'Windows', 'MacOS']"
       project_name: ${{ github.event.repository.name }}
 
-  Release:
-      needs: [TagRelease, ReleaseInstaller]
-      uses: aws-deadline/.github/.github/workflows/reusable_release.yml@mainline
-      secrets: inherit
-      permissions:
-        id-token: write
-        contents: write
-      with:
-          tag: ${{ needs.TagRelease.outputs.tag }}
-
-  # PyPI does not support reusable workflows yet
-  # # See https://github.com/pypi/warehouse/issues/11096
+  # Publish PyPI before the GitHub completion marker. An upload failure then
+  # remains eligible for scheduled recovery; existing files are safe to retry.
   PublishToPyPI:
-    needs: [TagRelease, Release]
+    needs: [ValidateRelease, ReleaseInstaller]
     runs-on: ubuntu-latest
     environment: release
     permissions:
       id-token: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.TagRelease.outputs.tag }}
+          ref: ${{ needs.ValidateRelease.outputs.tag }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ needs.TagRelease.outputs.build-python-version }}
+          python-version: ${{ needs.ValidateRelease.outputs.build-python-version }}
       - name: Install dependencies
-        run: |
-          pip install --upgrade hatch "virtualenv<21"
+        run: pip install --upgrade hatch "virtualenv<21"
       - name: Build
         run: hatch -v build
-      # # See https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/configuring-openid-connect-in-pypi
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  # A completed GitHub Release makes later readiness checks a successful no-op.
+  Release:
+    needs: [ValidateRelease, PreRelease, ReleaseInstaller, PublishToPyPI]
+    uses: aws-deadline/.github/.github/workflows/reusable_release.yml@mainline
+    secrets: inherit
+    permissions:
+      id-token: write
+      contents: write
+    with:
+      tag: ${{ needs.ValidateRelease.outputs.tag }}

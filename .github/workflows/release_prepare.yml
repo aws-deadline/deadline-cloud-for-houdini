@@ -1,0 +1,128 @@
+name: "Release: Prepare"
+run-name: "Release: Prepare ${{ inputs.tag || github.event.head_commit.message }}"
+
+on:
+  push:
+    branches:
+      - mainline
+    paths:
+      - CHANGELOG.md
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+        type: string
+        description: Specify a tag to re-run a release.
+
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  TagRelease:
+    if: >-
+      github.repository == 'aws-deadline/deadline-cloud-for-houdini' &&
+      github.ref == 'refs/heads/mainline'
+    uses: aws-deadline/.github/.github/workflows/reusable_tag_release.yml@mainline
+    secrets: inherit
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
+
+  ResolveRelease:
+    needs: TagRelease
+    runs-on: ubuntu-latest
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the immutable release revision
+        id: source
+        env:
+          TAG: ${{ needs.TagRelease.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG tests source $sha with harness $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+  UnitTests:
+    needs: [TagRelease]
+    name: Unit Tests
+    uses: ./.github/workflows/code_quality.yml
+    with:
+      tag: ${{ needs.TagRelease.outputs.tag }}
+
+  IntegrationTests:
+    needs: [TagRelease, UnitTests]
+    name: ${{ matrix.name}} Integration Tests
+    permissions:
+      id-token: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            name: Linux
+          - os: windows
+            name: Windows
+          - os: macos
+            name: MacOS
+    uses: aws-deadline/.github/.github/workflows/reusable_integration_test.yml@mainline
+    secrets: inherit
+    with:
+      repository: ${{ github.event.repository.name }}
+      tag: ${{ needs.TagRelease.outputs.tag }}
+      os: ${{ matrix.os }}
+
+  GUIWindows:
+    needs: [ResolveRelease, UnitTests]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/gui_windows.yml
+    secrets: inherit
+    with:
+      source_sha: ${{ needs.ResolveRelease.outputs.source_sha }}
+
+  # Both platforms share the limited license pool. Run the release suites serially.
+  GUILinux:
+    needs: [ResolveRelease, GUIWindows]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/gui_linux.yml
+    secrets: inherit
+    with:
+      source_sha: ${{ needs.ResolveRelease.outputs.source_sha }}
+
+  BuildInstaller:
+    needs: [TagRelease, IntegrationTests, GUIWindows, GUILinux]
+    uses: aws-deadline/.github/.github/workflows/reusable_build_installers.yml@mainline
+    secrets: inherit
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      ref_type: tags
+      ref: ${{ needs.TagRelease.outputs.tag }}
+      oses: "['Linux', 'Windows', 'MacOS']"
+      environment: release
+      project_name: ${{ github.event.repository.name }}
+
+  # CodeArtifact publication starts the Conda adaptor build. The scheduled
+  # Publish workflow completes the public release after exact-version readiness.
+  PublishToCodeArtifact:
+    needs: [TagRelease, BuildInstaller]
+    uses: aws-deadline/.github/.github/workflows/reusable_publish_python.yml@mainline
+    permissions:
+      id-token: write
+    secrets: inherit
+    with:
+      tag: ${{ needs.TagRelease.outputs.tag }}
