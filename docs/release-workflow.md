@@ -1,8 +1,8 @@
 # Houdini release automation
 
-Release PR review/merge and review of the generated Conda recipe CR remain human
-steps. Starting a weekly bump, checking Conda propagation, and publishing a ready
-release do not require a separate approval.
+Reviewing and merging the release pull request and approving the generated Conda
+recipe update remain human steps. Starting a weekly bump, checking Conda
+propagation, and publishing a ready release do not require a separate approval.
 
 ## Weekly preparation
 
@@ -38,8 +38,8 @@ adaptor package; installers are still published for Linux, Windows, and macOS.
 
 A missing package/platform remains pending and publishes nothing. Invalid manifest
 responses fail visibly. The initial wait limit is 28 days to accommodate the
-separately reviewed Conda recipe CR and promotion; adjust it after measuring actual
-Houdini release latency. An overdue release fails and holds later scheduled bumps
+separately reviewed Conda recipe update and promotion; adjust it after measuring
+actual Houdini release latency. An overdue release fails and holds later scheduled bumps
 until recovered. No runner stays allocated between readiness checks.
 
 Once Conda is ready, publication requires a successful canonical mainline
@@ -67,5 +67,5 @@ entry points require the canonical repository and mainline branch.
   pending release needs a successful new Prepare run before this workflow publishes it.
 
 The first full production release through these workflows still needs observation.
-Failure/stall CTI ticketing is separate follow-up work; this change reports failures
-in Actions but does not claim EC-1/EC-3 are fully complete.
+Automatic ticketing for failed or stalled releases is planned follow-up work.
+This change reports failures in Actions.
