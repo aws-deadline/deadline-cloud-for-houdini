@@ -28,7 +28,7 @@ add macOS GUI coverage or expand the supported-version test matrix.
 
 ## Scheduled publication
 
-`Release: Publish` checks every six hours, at minute 18. The shared readiness
+`Release: Publish` checks every six hours, at minute 17. The shared readiness
 action checks the exact `houdini-openjd` release version for `linux-64` in the
 public Deadline Cloud Conda manifest. This platform list describes the Conda
 adaptor package; installers are still published for Linux, Windows, and macOS.
@@ -50,6 +50,23 @@ on retry; the completed GitHub Release makes later readiness checks a no-op.
 Bump/Prepare use concurrency group `release`; Publish uses `release-public` so a
 scheduled readiness check cannot replace a pending preparation run. All release
 entry points require the canonical repository and mainline branch.
+
+## Consistency with other DCCs
+
+The workflow split, weekly schedule, Python setup action pin, shared release
+workflows, and shared readiness action follow the existing
+[Nuke](https://github.com/aws-deadline/deadline-cloud-for-nuke/tree/mainline/.github/workflows),
+[Maya](https://github.com/aws-deadline/deadline-cloud-for-maya/tree/mainline/.github/workflows),
+and [Blender](https://github.com/aws-deadline/deadline-cloud-for-blender/tree/mainline/.github/workflows)
+patterns. Python 3.13 runs semantic-release in the bump check; PyPI uses the build
+Python version returned by the shared tag-validation workflow.
+
+Houdini resolves a source SHA because its existing GUI workflows accept a commit,
+where other DCC GUI workflows accept a tag. Preparation is verified for every
+publication, including when Conda is already ready, to prevent a race with GUI tests.
+PyPI runs before the GitHub completion marker so upload failures remain retryable.
+The shared readiness timeout is configurable per DCC; Houdini initially uses
+Nuke's 28-day window, pending measurement of Houdini promotion latency.
 
 ## Recovery and rollout
 
