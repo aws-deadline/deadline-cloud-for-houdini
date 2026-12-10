@@ -1,0 +1,20 @@
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+name: Dependency bundle smoke test
+
+on:
+  pull_request:
+    branches: [mainline, release, 'patch_*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    # Requires aws-deadline/.github#141.
+    uses: aws-deadline/.github/.github/workflows/reusable_dependency_bundle_smoke.yml@mainline
+    with:
+      # Keep in sync with SUPPORTED_PYTHON_VERSIONS in scripts/deps_bundle.py.
+      python-versions: '["3.9", "3.10", "3.11", "3.13"]'
+      bundle-path: dependency_bundle/*_submitter-deps.zip
