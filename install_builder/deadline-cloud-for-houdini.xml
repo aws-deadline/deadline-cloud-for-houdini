@@ -102,14 +102,15 @@
                 <addFilesToUninstaller files="${destinationDir}/${deadline_package_file_name}"/>
             </actionList>
         </actionDefinition>
-        <!-- Copy the package file into the packages folder of every install of one Houdini version.
-        A folder named like a Houdini install but without a packages folder is not an install,
-        so nothing is created there. A link and the install it points at are counted once. -->
-        <actionDefinition name="fnCopyHoudiniPackageFileToInstalls">
+        <!-- Set houdini_found_packagedirs to the packages folder of every install of one Houdini
+        version, or to "" when there is none. A folder named like a Houdini install but without a
+        packages folder is not an install. A link and the install it points at are counted once. -->
+        <actionDefinition name="fnFindHoudiniInstalls">
             <parameterList>
                 <stringParameter name="version"/>
             </parameterList>
             <actionList>
+                <globalVariables names="houdini_found_packagedirs"/>
                 <setInstallerVariable name="houdini_install_patterns" value="/opt/hfs${version}/packages /opt/hfs${version}.*/packages">
                     <ruleList>
                         <platformTest type="linux"/>
@@ -125,20 +126,12 @@
                     <programArguments>-c "for d in ${houdini_install_patterns}; do if [ -d \$d ]; then (cd \$d &amp;&amp; pwd -P); fi; done | sort -u"</programArguments>
                 </runProgram>
                 <setInstallerVariable name="houdini_found_packagedirs" value="${program_stdout}"/>
-                <foreach variables="houdini_found_packagedir" values="${houdini_found_packagedirs}">
-                    <actionList>
-                        <fnCopyHoudiniPackageFile destinationDir="${houdini_found_packagedir}"/>
-                    </actionList>
-                </foreach>
-                <showWarning text="No Houdini ${version} install was found, so its package file was not installed. Run the installer again and give that version's packages folder.">
-                    <ruleList>
-                        <compareText logic="equals" text="${houdini_found_packagedirs}" value=""/>
-                    </ruleList>
-                </showWarning>
             </actionList>
         </actionDefinition>
-        <!-- Copy the package file for one Houdini version: into packageDir when it is given,
-        into the user preferences folder for a user install, and otherwise into every install found. -->
+        <!-- Copy the package file for one Houdini version. A given packageDir is used as is. Otherwise
+        a user install copies it into the user preferences folder, and a system install into every
+        install found. Either scope warns when the version isn't installed; a user install still
+        writes its copy, for when that version is installed later. -->
         <actionDefinition name="fnInstallHoudiniPackageFile">
             <parameterList>
                 <stringParameter name="version"/>
@@ -153,15 +146,30 @@
                         <fnCopyHoudiniPackageFile destinationDir="${packageDir}"/>
                     </actionList>
                     <elseActionList>
+                        <fnFindHoudiniInstalls version="${version}"/>
                         <if>
                             <conditionRuleList>
                                 <compareText logic="equals" text="${installscope}" value="user"/>
                             </conditionRuleList>
                             <actionList>
                                 <fnCopyHoudiniPackageFile destinationDir="${houdini_user_pref_dir_default}${version}/packages"/>
+                                <showWarning text="No Houdini ${version} install was found. Its package file was still written to ${houdini_user_pref_dir_default}${version}/packages, so Houdini ${version} loads the submitter once it is installed.">
+                                    <ruleList>
+                                        <compareText logic="equals" text="${houdini_found_packagedirs}" value=""/>
+                                    </ruleList>
+                                </showWarning>
                             </actionList>
                             <elseActionList>
-                                <fnCopyHoudiniPackageFileToInstalls version="${version}"/>
+                                <foreach variables="houdini_found_packagedir" values="${houdini_found_packagedirs}">
+                                    <actionList>
+                                        <fnCopyHoudiniPackageFile destinationDir="${houdini_found_packagedir}"/>
+                                    </actionList>
+                                </foreach>
+                                <showWarning text="No Houdini ${version} install was found, so its package file was not installed. Run the installer again and give that version's packages folder.">
+                                    <ruleList>
+                                        <compareText logic="equals" text="${houdini_found_packagedirs}" value=""/>
+                                    </ruleList>
+                                </showWarning>
                             </elseActionList>
                         </if>
                     </elseActionList>

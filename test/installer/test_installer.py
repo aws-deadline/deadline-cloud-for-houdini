@@ -672,3 +672,49 @@ def test_system_install_copies_the_package_file_into_every_houdini_install_found
         assert (packages_dir / "deadline_submitter_for_houdini.json").is_file()
     if platform.system() == "Linux" and not had_unlinked_dir:
         assert not unlinked_dir.exists()
+
+
+@pytest.mark.skipif(platform.system() == "Windows", reason="Only run on Linux and MacOS")
+def test_user_install_warns_for_a_houdini_version_that_is_not_installed_and_still_writes_it(
+    installer_path: Path, tmp_path: Path
+):
+    """A user install of a Houdini version that isn't installed warns, and still writes its copy.
+
+    The copy goes in the user preferences folder, so the version loads the submitter once it is
+    installed. A fresh HOME holds no earlier install that could hide a failed one.
+    """
+    # GIVEN: a new HOME, no HOUDINI_USER_PREF_DIR, and a Houdini build no machine has
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "HOUDINI_USER_PREF_DIR"}
+    env["HOME"] = str(home)
+    if platform.system() == "Darwin":
+        packages_dir = home / "Library" / "Preferences" / "houdini" / "19.5" / "packages"
+    else:
+        packages_dir = home / "houdini19.5" / "packages"
+    assert not any(Path("/opt").glob("hfs19.5*")) and not any(
+        Path("/Applications/Houdini").glob("Houdini19.5*")
+    ), "This test needs a machine with no Houdini 19.5 installed"
+
+    # WHEN
+    result = subprocess.run(
+        [
+            installer_path,
+            "--mode",
+            "unattended",
+            "--installscope",
+            "user",
+            "--prefix",
+            tmp_path / "dne",
+            "--enable-components",
+            "deadline_cloud_for_houdini,houdini_19_5",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    # THEN
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (packages_dir / "deadline_submitter_for_houdini.json").is_file()
+    assert "No Houdini 19.5 install was found" in result.stdout + result.stderr
