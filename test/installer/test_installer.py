@@ -605,3 +605,131 @@ class TestVerifySigning:
         assert spctl_result.returncode == 0
         # success message is sent to stderr
         assert "accepted" in spctl_result.stderr, "File was not accepted by MacOS"
+
+
+# A Houdini build number no real install uses, so the fake installs below can't be real ones.
+_FAKE_BUILDS = ("19.5.990", "19.5.991")
+
+
+def _fake_houdini_packages_dir(build: str) -> Path:
+    """Where a SideFX install of ``build`` keeps its packages folder on this OS."""
+    if platform.system() == "Darwin":
+        return Path(
+            f"/Applications/Houdini/Houdini{build}/Frameworks/Houdini.framework"
+            "/Versions/Current/Resources/packages"
+        )
+    return Path(f"/opt/hfs{build}/packages")
+
+
+def _fake_houdini_install_root(build: str) -> Path:
+    """The top folder of a fake install of ``build``, which the test deletes afterwards."""
+    if platform.system() == "Darwin":
+        return Path(f"/Applications/Houdini/Houdini{build}")
+    return Path(f"/opt/hfs{build}")
+
+
+@pytest.fixture
+def fake_houdini_19_5_installs():
+    """Two side-by-side Houdini 19.5 installs, with no /opt/hfs19.5 link, removed afterwards."""
+    dirs = [_fake_houdini_packages_dir(build) for build in _FAKE_BUILDS]
+    for packages_dir in dirs:
+        packages_dir.mkdir(parents=True)
+    yield dirs
+    for build in _FAKE_BUILDS:
+        shutil.rmtree(_fake_houdini_install_root(build), ignore_errors=True)
+
+
+@pytest.mark.skipif(not _is_admin(), reason="Tests requires admin privileges")
+@pytest.mark.skipif(platform.system() == "Windows", reason="Only run on Linux and MacOS")
+def test_system_install_copies_the_package_file_into_every_houdini_install_found(
+    installer_path: Path, tmp_path: Path, fake_houdini_19_5_installs
+):
+    """A system install with no package folder given finds each real Houdini 19.5 install.
+
+    The /opt/hfs19.5 link SideFX doesn't always create is missing, and two builds are installed
+    side by side. Each gets the package file, and no packages folder is made where no install is.
+    """
+    # GIVEN
+    unlinked_dir = Path("/opt/hfs19.5/packages")
+    had_unlinked_dir = unlinked_dir.exists()
+
+    # WHEN
+    subprocess.run(
+        [
+            installer_path,
+            "--mode",
+            "unattended",
+            "--installscope",
+            "system",
+            "--prefix",
+            tmp_path / "dne",
+            "--enable-components",
+            "deadline_cloud_for_houdini,houdini_19_5",
+        ],
+        check=True,
+    )
+
+    # THEN
+    for packages_dir in fake_houdini_19_5_installs:
+        assert (packages_dir / "deadline_submitter_for_houdini.json").is_file()
+    if platform.system() == "Linux" and not had_unlinked_dir:
+        assert not unlinked_dir.exists()
+
+
+@pytest.mark.skipif(platform.system() == "Windows", reason="Only run on Linux and MacOS")
+@pytest.mark.parametrize(
+    "package_dir_given",
+    [False, True],
+    ids=["no_package_folder_given", "package_folder_given_as_the_gui_does"],
+)
+def test_user_install_warns_for_a_houdini_version_that_is_not_installed_and_still_writes_it(
+    installer_path: Path, tmp_path: Path, package_dir_given: bool
+):
+    """A user install of a Houdini version that isn't installed warns, and still writes its copy.
+
+    The copy goes in the given package folder, or the user preferences folder when none is given,
+    so the version loads the submitter once it is installed. The GUI always fills the package
+    folder in, so a given folder must warn too. A fresh HOME holds no earlier install that could
+    hide a failed one.
+    """
+    # GIVEN: a new HOME, no HOUDINI_USER_PREF_DIR, and a Houdini build no machine has
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "HOUDINI_USER_PREF_DIR"}
+    env["HOME"] = str(home)
+    if package_dir_given:
+        packages_dir = tmp_path / "given_packages"
+        package_dir_args = ["--houdini-19-5-package-dir", str(packages_dir)]
+    elif platform.system() == "Darwin":
+        packages_dir = home / "Library" / "Preferences" / "houdini" / "19.5" / "packages"
+        package_dir_args = []
+    else:
+        packages_dir = home / "houdini19.5" / "packages"
+        package_dir_args = []
+    assert not any(Path("/opt").glob("hfs19.5*")) and not any(
+        Path("/Applications/Houdini").glob("Houdini19.5*")
+    ), "This test needs a machine with no Houdini 19.5 installed"
+
+    # WHEN
+    result = subprocess.run(
+        [
+            installer_path,
+            "--mode",
+            "unattended",
+            "--installscope",
+            "user",
+            "--prefix",
+            tmp_path / "dne",
+            "--enable-components",
+            "deadline_cloud_for_houdini,houdini_19_5",
+            *package_dir_args,
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    # THEN
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (packages_dir / "deadline_submitter_for_houdini.json").is_file()
+    assert "Houdini 19.5 wasn't found in" in result.stdout + result.stderr
