@@ -117,6 +117,16 @@ Integration tests may need to write to Houdini's installation directory. Run Pow
 - Verify Houdini version matches `HOUDINI_VERSION` env var
 - Check for conflicting Houdini environment variables
 
+## Houdini UI Issues
+
+### `houdini.exe` takes a license, then hangs with no window (Windows, no GPU)
+**Cause:** Houdini draws its UI with OpenGL 4.x, and a Windows machine without a GPU only offers OpenGL 1.1. Started from a remote command or a `SYSTEM` scheduled task, it also runs in session 0, which has no desktop.
+**Fix:** Load Mesa3D's software OpenGL for Houdini only, and start Houdini in a logged-on desktop session. See the houdini-dev-setup power, `steering/windows-cpu-workstation.md`.
+
+### UI waits on "Houdini Error: Vulkan could not be initialized. Falling back to OpenGL."
+**Cause:** No Vulkan on a machine without a GPU. The dialog is modal and blocks the UI.
+**Fix:** Click OK. For unattended runs, dismiss it by script, as in `steering/windows-cpu-workstation.md` of the houdini-dev-setup power, step 5.
+
 ## Adaptor Issues
 
 ### `houdini-openjd` command not found
