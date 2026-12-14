@@ -99,6 +99,7 @@ The power will prompt you for:
 - hython: `C:\Program Files\Side Effects Software\Houdini {VERSION}\bin\hython.exe`
 - User prefs: `%USERPROFILE%\Documents\houdini{MAJOR.MINOR}\`
 - Package JSON: `%USERPROFILE%\Documents\houdini{MAJOR.MINOR}\packages\deadline_submitter_for_houdini.json`
+- No GPU (for example a non-GPU cloud instance): `hython` and the tests work as usual, but the Houdini UI needs software OpenGL and a logged-on desktop session. See `steering/windows-cpu-workstation.md`.
 
 ## After Setup
 
