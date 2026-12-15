@@ -147,7 +147,7 @@ def test_build_deps_bundle_passes_a_reiterable_dependency_collection(monkeypatch
 
     captured: list = []
 
-    def capture(working_directory, dependencies):
+    def capture(working_directory, dependencies, *args):
         captured.append(dependencies)
         raise _StopBuild
 
@@ -192,7 +192,9 @@ def test_build_base_environment_accepts_an_already_declared_console_extra(tmp_pa
         args for args in recorded if args[:2] == ["pip", "list"]
     ], "the build must verify the resolved closure"
     assert any(
-        str(tmp_path / "base_env") in args for args in recorded if args[:2] == ["pip", "list"]
+        str(tmp_path / "base_env" / deps_bundle.ROOT_ENVIRONMENT.name) in args
+        for args in recorded
+        if args[:2] == ["pip", "list"]
     ), "the verification must read the base environment it just built"
 
 
@@ -324,7 +326,7 @@ def test_build_base_environment_removes_the_uv_lock_file(tmp_path, monkeypatch):
 
     def record(args, **kwargs):
         if args[1:3] == ["pip", "install"]:
-            (tmp_path / "base_env" / ".lock").touch()
+            (Path(args[args.index("--target") + 1]) / ".lock").touch()
         return subprocess.CompletedProcess(args, 0, stdout=_pip_list_output("awscrt"))
 
     monkeypatch.setattr(deps_bundle.subprocess, "run", record)
@@ -435,3 +437,127 @@ def test_queue_settings_fix_problems(resolve_python, requirement, constraints, e
         len(_queue_settings_fix_problems(resolve_python, [Requirement(requirement)], constraints))
         == expected
     )
+
+
+def _recorded_install(tmp_path, monkeypatch, environment) -> list[str]:
+    installs: list[list[str]] = []
+
+    def record(args, **kwargs):
+        if args[1:3] == ["pip", "install"]:
+            installs.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout=_pip_list_output("awscrt"))
+
+    monkeypatch.setattr(deps_bundle.subprocess, "run", record)
+    deps_bundle._build_base_environment(
+        tmp_path, [deps_bundle.Dependency(r) for r in _raw_dependencies()], environment
+    )
+    (install,) = installs
+    return install
+
+
+@pytest.mark.parametrize(
+    ("environment", "python_version"),
+    [(deps_bundle.ROOT_ENVIRONMENT, "3.10"), (deps_bundle.PY39_ENVIRONMENT, "3.9")],
+    ids=["root", "py3.9"],
+)
+def test_each_tree_resolves_for_its_own_oldest_python(
+    tmp_path, monkeypatch, environment, python_version
+):
+    """Markers must be evaluated for the tree's Python, never the build host's."""
+    install = _recorded_install(tmp_path, monkeypatch, environment)
+    assert install[install.index("--python-version") + 1] == python_version
+    constraints = Path(install[install.index("--constraint") + 1]).read_text().split()
+    assert constraints == list(environment.constraints)
+
+
+def test_the_root_tree_takes_current_botocore():
+    """Capping boto3 or botocore in the 3.10+ tree would freeze Houdini 20+ on 1.42 again."""
+    assert not any(
+        c.startswith(("boto3", "botocore", "deadline"))
+        for c in deps_bundle.ROOT_ENVIRONMENT.constraints
+    )
+
+
+def test_trees_cover_every_supported_python_once():
+    covered = [
+        *deps_bundle.ROOT_ENVIRONMENT.python_versions,
+        *deps_bundle.PY39_ENVIRONMENT.python_versions,
+    ]
+    assert sorted(covered) == sorted(deps_bundle.SUPPORTED_PYTHON_VERSIONS)
+    assert len(covered) == len(set(covered))
+
+
+def test_only_entries_that_differ_stay_in_the_python_3_9_tree(tmp_path):
+    root, py39 = tmp_path / "root", tmp_path / "py39"
+    for tree, botocore_version in ((root, "1.44"), (py39, "1.42")):
+        (tree / "jmespath").mkdir(parents=True)
+        (tree / "jmespath" / "__init__.py").write_text("same")
+        (tree / "botocore").mkdir()
+        (tree / "botocore" / "__init__.py").write_text(botocore_version)
+        (tree / "six.py").write_text("same")
+    (py39 / "jmespath" / "__pycache__").mkdir()
+    (py39 / "jmespath" / "__pycache__" / "x.pyc").write_text("ignored")
+    (py39 / "_awscrt.cpython-39-x86_64-linux-gnu.so").write_text("only in 3.9")
+
+    deps_bundle._remove_entries_shared_with(py39, root)
+
+    assert sorted(p.name for p in py39.iterdir()) == [
+        "_awscrt.cpython-39-x86_64-linux-gnu.so",
+        "botocore",
+    ]
+
+
+def test_build_deps_bundle_writes_a_root_zip_and_a_python_3_9_zip(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(deps_bundle, "get_project_dict", lambda: {"project": {"name": "x-y"}})
+    monkeypatch.setattr(
+        deps_bundle,
+        "get_dependencies",
+        lambda project_dict: [deps_bundle.Dependency("deadline >= 0.61.0,< 0.62")],
+    )
+
+    def fake_build(working_directory, dependencies, environment):
+        env = working_directory / "base_env" / environment.name
+        (env / f"only_{environment.name}").mkdir(parents=True)
+        (env / "shared.py").write_text("same")
+        return env
+
+    monkeypatch.setattr(deps_bundle, "_build_base_environment", fake_build)
+    monkeypatch.setattr(deps_bundle, "_download_native_dependencies", lambda *args: [])
+
+    deps_bundle.build_deps_bundle()
+
+    import zipfile
+
+    bundle = tmp_path / "dependency_bundle"
+    with zipfile.ZipFile(bundle / "x_y_submitter-deps.zip") as root_zip:
+        assert {n.rstrip("/") for n in root_zip.namelist()} == {"only_py3_10_plus", "shared.py"}
+    with zipfile.ZipFile(bundle / "x_y_submitter-deps-py3.9.zip") as py39_zip:
+        assert {n.rstrip("/") for n in py39_zip.namelist()} == {"only_py3_9"}
+
+
+def test_package_file_puts_the_python_3_9_tree_first_only_on_python_3_9():
+    import json
+
+    package = json.loads(
+        (PYPROJECT.parent / "packages" / "deadline_submitter_for_houdini.json").read_text()
+    )
+    entries = [entry["PYTHONPATH"] for entry in package["env"] if "PYTHONPATH" in entry]
+    # Houdini prepends each entry, so the later one is searched first.
+    assert entries == [
+        "$DEADLINE_CLOUD_FOR_HOUDINI/python",
+        {
+            "houdini_python == 'python3.9'": (
+                f"$DEADLINE_CLOUD_FOR_HOUDINI/python/{deps_bundle.PY39_DIRECTORY}"
+            )
+        },
+    ]
+
+
+def test_installer_unpacks_the_python_3_9_tree_only_for_houdini_19_5_or_20_0():
+    xml = (PYPROJECT.parent / "install_builder" / "deadline-cloud-for-houdini.xml").read_text()
+    unzip = xml[xml.index("submitter-deps-py3.9.zip") :].split("</unzip>")[0]
+    assert "<ruleEvaluationLogic>or</ruleEvaluationLogic>" in unzip
+    for component in ("houdini_19_5", "houdini_20_0"):
+        assert f'<componentTest name="{component}" logic="selected"/>' in unzip
+    assert xml.index(f'python/{deps_bundle.PY39_DIRECTORY}"/>') < xml.index("submitter-deps.zip")

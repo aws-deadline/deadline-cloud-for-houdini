@@ -5,6 +5,11 @@
         },
         {
             "PYTHONPATH": "$DEADLINE_CLOUD_FOR_HOUDINI/python"
+        },
+        {
+            "PYTHONPATH": {
+                "houdini_python == 'python3.9'": "$DEADLINE_CLOUD_FOR_HOUDINI/python/deps-py3.9"
+            }
         }
     ],
     "hpath": "$DEADLINE_CLOUD_FOR_HOUDINI",

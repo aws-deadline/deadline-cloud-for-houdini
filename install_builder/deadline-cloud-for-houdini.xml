@@ -539,9 +539,31 @@
         </stringParameter>
     </parameterList>
     <postInstallationActionList>
+        <!-- An earlier install's Python 3.9 tree would otherwise stay ahead of the new packages. -->
+        <deleteFile path="${houdini_installdir}/python/deps-py3.9"/>
+        <!-- Unzipping over an earlier install keeps its *.dist-info folders, so package metadata
+             would report the old versions. -->
+        <deleteFile path="${houdini_installdir}/python/*.dist-info"/>
         <unzip>
             <destinationDirectory>${houdini_installdir}/python</destinationDirectory>
             <zipFile>${installdir}/tmp/houdini_deps/dependency_bundle/deadline_cloud_for_houdini_submitter-deps.zip</zipFile>
+        </unzip>
+        <!-- Houdini 19.5, and the Python 3.9 builds of 20.0, need the packages that still support 3.9. -->
+        <createDirectory path="${houdini_installdir}/python/deps-py3.9">
+            <ruleEvaluationLogic>or</ruleEvaluationLogic>
+            <ruleList>
+                <componentTest name="houdini_19_5" logic="selected"/>
+                <componentTest name="houdini_20_0" logic="selected"/>
+            </ruleList>
+        </createDirectory>
+        <unzip>
+            <destinationDirectory>${houdini_installdir}/python/deps-py3.9</destinationDirectory>
+            <zipFile>${installdir}/tmp/houdini_deps/dependency_bundle/deadline_cloud_for_houdini_submitter-deps-py3.9.zip</zipFile>
+            <ruleEvaluationLogic>or</ruleEvaluationLogic>
+            <ruleList>
+                <componentTest name="houdini_19_5" logic="selected"/>
+                <componentTest name="houdini_20_0" logic="selected"/>
+            </ruleList>
         </unzip>
         <deleteFile path="${installdir}/tmp"/>
     </postInstallationActionList>

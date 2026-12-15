@@ -56,9 +56,22 @@ def installer_path():
     yield Path(path).absolute()
 
 
-def _run_installer(installer_path, install_scope, installation_path) -> Path:
+ALL_HOUDINI_VERSIONS = ("19.5", "20.0", "20.5", "21.0", "22.0")
+
+
+def _run_installer(
+    installer_path, install_scope, installation_path, houdini_versions=ALL_HOUDINI_VERSIONS
+) -> Path:
     # use a path that does not exist
     installation_path = installation_path / "dne"
+    components = ["deadline_cloud_for_houdini"]
+    package_dir_args = []
+    for version in houdini_versions:
+        components.append(f"houdini_{version.replace('.', '_')}")
+        package_dir_args += [
+            f"--houdini-{version.replace('.', '-')}-package-dir",
+            installation_path / f"houdini{version}" / "packages",
+        ]
     args = [
         installer_path,
         "--mode",
@@ -68,17 +81,8 @@ def _run_installer(installer_path, install_scope, installation_path) -> Path:
         "--prefix",
         installation_path,
         "--enable-components",
-        "deadline_cloud_for_houdini,houdini_19_5,houdini_20_0,houdini_20_5,houdini_21_0,houdini_22_0",
-        "--houdini-19-5-package-dir",
-        installation_path / "houdini19.5" / "packages",
-        "--houdini-20-0-package-dir",
-        installation_path / "houdini20.0" / "packages",
-        "--houdini-20-5-package-dir",
-        installation_path / "houdini20.5" / "packages",
-        "--houdini-21-0-package-dir",
-        installation_path / "houdini21.0" / "packages",
-        "--houdini-22-0-package-dir",
-        installation_path / "houdini22.0" / "packages",
+        ",".join(components),
+        *package_dir_args,
     ]
     subprocess.run(args, check=True)
 
@@ -134,6 +138,42 @@ def _validate_files(installation_path: Path) -> None:
 
 
 # TODO: Add a similar test to above for valiating the HOUDINI_PACKAGE_DIR env variable is set by the installer
+
+
+PY39_DIRECTORY = "deps-py3.9"
+
+
+@pytest.mark.parametrize(
+    ("houdini_versions", "expect_py39_tree"),
+    [
+        (("19.5",), True),
+        (("20.0",), True),
+        (("21.0",), False),
+        (("19.5", "22.0"), True),
+        (ALL_HOUDINI_VERSIONS, True),
+    ],
+    ids=["19.5-only", "20.0-only", "21.0-only", "19.5-and-22.0", "all"],
+)
+def test_python_3_9_tree_only_with_houdini_19_5_or_20_0(
+    installer_path, tmp_path, houdini_versions, expect_py39_tree
+):
+    """Houdini 19.5 and 20.0, which have Python 3.9 builds, get the 3.9 folder; newer ones don't."""
+    installation_path = _run_installer(installer_path, "user", tmp_path, houdini_versions)
+
+    py39_tree = installation_path / "python" / PY39_DIRECTORY
+    assert py39_tree.is_dir() == expect_py39_tree
+    if expect_py39_tree:
+        # Only packages that differ from the 3.10+ tree are in it; botocore always does.
+        assert (py39_tree / "botocore").is_dir()
+    if platform.system() != "Windows":  # Windows registers HOUDINI_PACKAGE_DIR instead
+        for version in houdini_versions:
+            package_file = (
+                installation_path
+                / f"houdini{version}"
+                / "packages"
+                / "deadline_submitter_for_houdini.json"
+            )
+            assert package_file.is_file()
 
 
 @pytest.fixture(scope="session")
