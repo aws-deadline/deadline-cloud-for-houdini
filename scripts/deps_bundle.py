@@ -28,10 +28,7 @@ class _BaseEnvironment:
     constraints: tuple[str, ...]
 
 
-# Houdini 19.5 embeds Python 3.9, which current botocore no longer supports. The bundle carries
-# two trees so 20.0+ get current packages: the 3.10+ tree at the zip root, and a 3.9 tree that
-# the installer unpacks into PY39_DIRECTORY only when the Houdini 19.5 component is selected.
-# packages/deadline_submitter_for_houdini.json puts that folder first on PYTHONPATH on 3.9.
+# Current botocore needs Python 3.10, so Python 3.9 Houdini gets its own tree in PY39_DIRECTORY.
 ROOT_ENVIRONMENT = _BaseEnvironment("py3_10_plus", ("3.10", "3.11", "3.13"), ())
 # urllib3 2.x claims 3.9 support but uses `bytes | str` syntax.
 PY39_ENVIRONMENT = _BaseEnvironment("py3_9", ("3.9",), ("urllib3<2",))
@@ -44,9 +41,6 @@ SUPPORTED_PLATFORMS = ["Windows", "Linux", "Darwin"]
 # _awscrt.cpython-<tag>-<platform>.so, 3.11+ get the shared _awscrt.abi3.so.
 # pyyaml: ships a version-specific `_yaml` extension module and silently falls back to a
 # pure-Python parser when the artifact doesn't match, masking the same failure mode.
-#
-# Each tree is resolved with uv for its own oldest Python, so the build host's Python never
-# supplies compiled modules; 3.13 (Houdini 22.0) needs its own fetch.
 NATIVE_DEPENDENCIES = ["xxhash", "psutil", "awscrt", "pyyaml"]
 
 
@@ -167,8 +161,7 @@ def _build_base_environment(
             f"expected a requirement on `deadline` in: {dependencies_for_pip}"
         )
 
-    # Resolved with uv for the tree's own oldest Python, not with pip for the build host's
-    # Python: pip applies Requires-Python and markers for the Python running it.
+    # uv, not pip, so markers are evaluated for the tree's Python, not the build host's.
     constraints_path = working_directory / f"constraints-{environment.name}.txt"
     constraints_path.write_text("".join(f"{line}\n" for line in environment.constraints))
 
@@ -270,12 +263,7 @@ def _tree_digest(path: Path) -> str:
 
 
 def _remove_entries_shared_with(tree: Path, root_tree: Path) -> None:
-    """Delete each top-level entry of ``tree`` that is byte-identical in ``root_tree``.
-
-    The 3.9 folder sits ahead of the root on PYTHONPATH, so Python falls back to the root for
-    anything removed here. Comparing the resolved trees, not a list of names, means a shared
-    package that later drops 3.9 stays in the 3.9 folder on its own.
-    """
+    """Delete each top-level entry of ``tree`` that is byte-identical in ``root_tree``."""
     for entry in sorted(tree.iterdir()):
         shared = root_tree / entry.name
         if shared.exists() and _tree_digest(entry) == _tree_digest(shared):

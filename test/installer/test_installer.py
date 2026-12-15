@@ -163,7 +163,6 @@ def test_python_3_9_tree_only_with_houdini_19_5_or_20_0(
     py39_tree = installation_path / "python" / PY39_DIRECTORY
     assert py39_tree.is_dir() == expect_py39_tree
     if expect_py39_tree:
-        # Only packages that differ from the 3.10+ tree are in it; botocore always does.
         assert (py39_tree / "botocore").is_dir()
     if platform.system() != "Windows":  # Windows registers HOUDINI_PACKAGE_DIR instead
         for version in houdini_versions:

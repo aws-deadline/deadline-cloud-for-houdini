@@ -31,10 +31,8 @@ classifiers = [
 ]
 
 dependencies = [
-    # 0.61.0 is the floor: it lists farms reached only through a queue or fleet membership
-    # (ListMemberships, from 0.60.12) and fixes a TypeError on new fields in a queue's job
-    # attachment settings. The submitter bundle gives Houdini 19.5 (Python 3.9) its own tree,
-    # so the 3.10+ tree can take the boto3>=1.43.111 these releases need there.
+    # 0.61.0 adds ListMemberships farm listing and fixes a TypeError on new job
+    # attachment settings fields.
     #
     # The console extra is deliberately NOT requested here: these base dependencies resolve
     # into the adaptor package under a platform tag with no usable awscrt wheel, so console
