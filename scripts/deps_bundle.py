@@ -2,18 +2,37 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
 
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, Iterable
 
 from _project import get_project_dict, get_dependencies, Dependency
 from uv import find_uv_bin
 
 SUPPORTED_PYTHON_VERSIONS = ["3.9", "3.10", "3.11", "3.13"]
+
+
+@dataclass(frozen=True)
+class _BaseEnvironment:
+    """One dependency tree in the bundle, resolved for the oldest Python it serves."""
+
+    name: str
+    # Ascending. The first is the version the tree is resolved for; all get native modules.
+    python_versions: tuple[str, ...]
+    constraints: tuple[str, ...]
+
+
+# Current botocore needs Python 3.10, so Python 3.9 Houdini gets its own tree in PY39_DIRECTORY.
+ROOT_ENVIRONMENT = _BaseEnvironment("py3_10_plus", ("3.10", "3.11", "3.13"), ())
+# urllib3 2.x claims 3.9 support but uses `bytes | str` syntax.
+PY39_ENVIRONMENT = _BaseEnvironment("py3_9", ("3.9",), ("urllib3<2",))
+PY39_DIRECTORY = "deps-py3.9"
 SUPPORTED_PLATFORMS = ["Windows", "Linux", "Darwin"]
 # Packages with compiled extension modules, fetched once per version in
 # SUPPORTED_PYTHON_VERSIONS so the bundle carries a loadable artifact for each.
@@ -22,9 +41,6 @@ SUPPORTED_PLATFORMS = ["Windows", "Linux", "Darwin"]
 # _awscrt.cpython-<tag>-<platform>.so, 3.11+ get the shared _awscrt.abi3.so.
 # pyyaml: ships a version-specific `_yaml` extension module and silently falls back to a
 # pure-Python parser when the artifact doesn't match, masking the same failure mode.
-#
-# 3.13 is Houdini 22.0. The base environment is resolved for 3.9, so it no longer supplies
-# the build host's own compiled modules.
 NATIVE_DEPENDENCIES = ["xxhash", "psutil", "awscrt", "pyyaml"]
 
 
@@ -123,9 +139,13 @@ def _verify_console_resolution(base_env: Path) -> None:
         ) from missing_awscrt
 
 
-def _build_base_environment(working_directory: Path, dependencies: list[Dependency]) -> Path:
-    (working_directory / "base_env").mkdir()
-    base_env_path = working_directory / "base_env"
+def _build_base_environment(
+    working_directory: Path,
+    dependencies: list[Dependency],
+    environment: _BaseEnvironment = ROOT_ENVIRONMENT,
+) -> Path:
+    base_env_path = working_directory / "base_env" / environment.name
+    base_env_path.mkdir(parents=True)
     # Requested here (not in project.dependencies) because those also resolve into the
     # adaptor package under a platform tag with no usable awscrt wheel (see pyproject.toml).
     # Requesting the extra rather than pinning awscrt directly keeps the bundle on the
@@ -141,14 +161,9 @@ def _build_base_environment(working_directory: Path, dependencies: list[Dependen
             f"expected a requirement on `deadline` in: {dependencies_for_pip}"
         )
 
-    # Resolved with uv for Python 3.9, the oldest Houdini Python, not with pip for the build
-    # host's Python: pip applies Requires-Python and markers for the Python running it, so
-    # any dependency that drops 3.9 would land in the bundle and break Houdini 19.5.
-    #   - urllib3 2.x claims 3.9 support but uses `bytes | str` syntax, so it stays capped.
-    #   - deadline 0.60.12 needs boto3>=1.43.111 on Python 3.10+, which this bundle can't
-    #     ship while it serves 3.9 (see pyproject.toml).
-    constraints_path = working_directory / "constraints.txt"
-    constraints_path.write_text("urllib3<2\n" "deadline<0.60.12\n")
+    # uv, not pip, so markers are evaluated for the tree's Python, not the build host's.
+    constraints_path = working_directory / f"constraints-{environment.name}.txt"
+    constraints_path.write_text("".join(f"{line}\n" for line in environment.constraints))
 
     base_env_pip_args = [
         find_uv_bin(),
@@ -157,7 +172,7 @@ def _build_base_environment(working_directory: Path, dependencies: list[Dependen
         "--target",
         str(base_env_path),
         "--python-version",
-        min(SUPPORTED_PYTHON_VERSIONS, key=_python_version_key),
+        environment.python_versions[0],
         "--constraint",
         str(constraints_path),
         "--only-binary",
@@ -176,7 +191,9 @@ def _python_version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
 
 
-def _download_native_dependencies(working_directory: Path, base_env: Path) -> list[Path]:
+def _download_native_dependencies(
+    working_directory: Path, base_env: Path, python_versions: Iterable[str] | None = None
+) -> list[Path]:
     versioned_native_dependencies = [
         f"{package_name}=={_get_package_version(package_name, base_env)}"
         for package_name in NATIVE_DEPENDENCIES
@@ -184,7 +201,7 @@ def _download_native_dependencies(working_directory: Path, base_env: Path) -> li
     native_dependency_paths = []
     # Ascending order is load-bearing: _copy_native_to_base_env resolves a filename
     # collision in favour of the tree it sees first.
-    for version in sorted(SUPPORTED_PYTHON_VERSIONS, key=_python_version_key):
+    for version in sorted(python_versions or SUPPORTED_PYTHON_VERSIONS, key=_python_version_key):
         native_dependency_path = working_directory / "native" / f"{version.replace('.', '_')}"
         native_dependency_paths.append(native_dependency_path)
         native_dependency_path.mkdir(parents=True)
@@ -233,13 +250,36 @@ def _copy_native_to_base_env(base_env: Path, native_dependency_paths: list[Path]
                 copied.add(relative)
 
 
-def _get_zip_path(working_directory: Path, project_dict: dict[str, Any]) -> Path:
+def _tree_digest(path: Path) -> str:
+    """A hash of a file or directory's relative paths and bytes, ignoring __pycache__."""
+    digest = hashlib.sha256()
+    files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
+    for file in files:
+        if "__pycache__" in file.parts:
+            continue
+        digest.update(file.relative_to(path.parent).as_posix().encode())
+        digest.update(file.read_bytes())
+    return digest.hexdigest()
+
+
+def _remove_entries_shared_with(tree: Path, root_tree: Path) -> None:
+    """Delete each top-level entry of ``tree`` that is byte-identical in ``root_tree``."""
+    for entry in sorted(tree.iterdir()):
+        shared = root_tree / entry.name
+        if shared.exists() and _tree_digest(entry) == _tree_digest(shared):
+            if entry.is_dir():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+
+
+def _get_zip_path(working_directory: Path, project_dict: dict[str, Any], suffix: str = "") -> Path:
     if "project" not in project_dict:
         raise Exception("pyproject.toml is missing project section")
     if "name" not in project_dict["project"]:
         raise Exception("pyproject.toml is missing name section")
     transformed_project_name = (
-        f"{project_dict['project']['name'].replace('-', '_')}_submitter-deps.zip"
+        f"{project_dict['project']['name'].replace('-', '_')}_submitter-deps{suffix}.zip"
     )
     return working_directory / transformed_project_name
 
@@ -260,8 +300,8 @@ def _copy_zip_to_destination(zip_path: Path) -> Path:
 
 
 def build_deps_bundle() -> None:
-    with TemporaryDirectory() as working_directory:
-        working_directory = Path(working_directory)
+    with TemporaryDirectory() as temporary_directory:
+        working_directory = Path(temporary_directory)
         project_dict = get_project_dict()
         dependencies: list[Dependency] = get_dependencies(project_dict)
         # A list, not a lazy filter: anything downstream that reads this twice -- the pip
@@ -269,13 +309,20 @@ def build_deps_bundle() -> None:
         deps_noopenjd: list[Dependency] = [
             dep for dep in dependencies if not dep.name.startswith("openjd")
         ]
-        base_env = _build_base_environment(working_directory, deps_noopenjd)
-        native_dependency_paths = _download_native_dependencies(working_directory, base_env)
-        _copy_native_to_base_env(base_env, native_dependency_paths)
-        zip_path = _get_zip_path(working_directory, project_dict)
-        _zip_bundle(base_env, zip_path)
+        trees = {}
+        for environment in (ROOT_ENVIRONMENT, PY39_ENVIRONMENT):
+            base_env = _build_base_environment(working_directory, deps_noopenjd, environment)
+            native_dependency_paths = _download_native_dependencies(
+                working_directory, base_env, environment.python_versions
+            )
+            _copy_native_to_base_env(base_env, native_dependency_paths)
+            trees[environment] = base_env
+        _remove_entries_shared_with(trees[PY39_ENVIRONMENT], trees[ROOT_ENVIRONMENT])
+        for environment, suffix in ((ROOT_ENVIRONMENT, ""), (PY39_ENVIRONMENT, "-py3.9")):
+            zip_path = _get_zip_path(working_directory, project_dict, suffix)
+            _zip_bundle(trees[environment], zip_path)
+            _copy_zip_to_destination(zip_path)
         print(list(working_directory.glob("*")))
-        _copy_zip_to_destination(zip_path)
 
 
 if __name__ == "__main__":
