@@ -1,3 +1,11 @@
+## 0.7.18 (2026-12-14)
+
+### Features
+* Validation now catches an FFmpeg Encode Video node that uses Houdini FFmpeg with a codec Houdini's bundled ffmpeg doesn't include, such as libx264. It reports this under a new `video_codec_unavailable` reason before the job is created, so the cook no longer fails at its last step after everything above it has run. (#456)
+
+### Bug Fixes
+* Submission now stops any PDG step whose Cache Mode is set to Read Files, even when no output files exist yet, and tells you to change the Cache Mode. Before, such a step could fail quietly on the workstation while the rest of the graph was submitted without it. (#455)
+* Warning prompts from the ROP submitter no longer get stuck behind the submitter dialog. The dialog is now modeless, is reused for the same node and closes when the node is deleted. Windows named-pipe validation that could block submission is also fixed. (#440)
 ## 0.7.17 (2026-12-04)
 
 ### Bug Fixes
