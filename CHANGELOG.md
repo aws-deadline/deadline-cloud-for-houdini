@@ -1,3 +1,13 @@
+## 0.7.18 (2026-12-28)
+
+### Features
+* Houdini 20.0 and later now get current boto3/botocore and `deadline` 0.61. Houdini 19.5 and 20.0 builds that use Python 3.9 get their own dependency folder (`python/deps-py3.9`). The installer sets it up when you select those versions, and it is added to `PYTHONPATH` only for Python 3.9 Houdini. (#464)
+* Submission validation now refuses an FFmpeg Encode Video node that uses Houdini FFmpeg with a codec Houdini's ffmpeg doesn't include, such as `libx264`. Before, the cook failed at its last step after every task above it had already run on the farm. The new validation reason is `video_codec_unavailable`. (#456)
+
+### Bug Fixes
+* A system install on Linux and macOS now copies the submitter package file into every Houdini installed on the machine. Before, it used fixed paths (`/opt/hfsX.Y` or `/Applications/Houdini/Current`), so the ROP submitter and PDG scheduler often failed to load without any error. (#458)
+* Submission validation now refuses any PDG step with Cache Mode set to Read Files, even if its output files aren't on disk yet. Before, such a step's work items failed on the workstation and the rest of the graph was submitted without that step's work. (#455)
+* Fixed native warning prompts that could get stuck behind the ROP submitter dialog, and fixed named-pipe validation on Windows. The ROP submitter dialog is now modeless, opens again as the same dialog for the same node, and closes when the node is deleted. (#440)
 ## 0.7.17 (2026-12-04)
 
 ### Bug Fixes
